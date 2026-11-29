@@ -136,3 +136,21 @@ const playPausePreview = (e: MouseEvent) => {
 		</template>
 	</section>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+.table--tracks { display: block; width: 100%; min-width: 0; }
+.table--tracks thead { display: none; }
+.table--tracks tbody { display: block; width: 100%; }
+.table--tracks tbody tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) 32px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px; width: 100%; }
+.table--tracks tbody td { position: static; width: auto; min-width: 0; height: auto; padding: 0; text-align: left; }
+.table--tracks tbody td:nth-child(1) { grid-column: 1; grid-row: 1 / 3; }
+.table--tracks tbody td:nth-child(1) img { width: 48px; height: 48px; object-fit: cover; }
+.table--tracks tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
+.table--tracks tbody td:nth-child(2) div { position: static; display: block; height: auto; overflow-wrap: anywhere; }
+.table--tracks tbody td:nth-child(3) { grid-column: 2; grid-row: 2; font-size: .85rem; opacity: .8; overflow-wrap: anywhere; }
+.table--tracks tbody td:nth-child(4), .table--tracks tbody td:nth-child(5) { display: none; }
+.table--tracks tbody td:nth-child(6) { grid-column: 3; grid-row: 1 / 3; text-align: center; }
+.table--tracks :deep(.preview_controls) { opacity: 1; }
+}
+</style>
