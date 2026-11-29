@@ -158,7 +158,10 @@ onMounted(() => {
  .naila-mobile-nav a.router-link-exact-active { color: #bba0ff; }
  .content-container { min-width: 0; }
  #content { min-width: 0; padding-bottom: 90px; }
- .release-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 12px 10px !important; }
+ .release-grid .release img { max-width: 100%; height: auto; }
+ .release-grid .primary-text { font-size: 13px !important; line-height: 1.35; overflow-wrap: anywhere; }
+ .release-grid .secondary-text { font-size: 11px !important; line-height: 1.35; overflow-wrap: anywhere; }
  .release { max-width: 100%; min-width: 0; }
  .table { display: block; max-width: 100%; overflow-x: auto; }
  input { font-size: 16px; }
