@@ -12,7 +12,7 @@ const searchResult = ref<SearchResult>({});
 
 function performMainSearch(searchTerm) {
 	return fetchData("mainSearch", { term: searchTerm }).then((data) => {
-		if (!data?.TRACK || !data?.ARTIST || !data?.ALBUM || !data?.PLAYLIST) throw new Error("Recherche indisponible");
+		if (data?.ERROR || !data?.TRACK || !data?.ARTIST || !data?.ALBUM || !data?.PLAYLIST) throw new Error("Recherche indisponible");
 		searchResult.value = data;
 	});
 }
