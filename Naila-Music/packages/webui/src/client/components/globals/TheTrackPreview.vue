@@ -2,7 +2,7 @@
 	<audio
 		id="preview-track"
 		ref="preview"
-		@canplay="onCanPlay"
+		
 		@timeupdate="onTimeUpdate"
 	/>
 </template>
@@ -21,16 +21,7 @@ const previewStopped = ref(false);
 const appInfoStore = useAppInfoStore(pinia);
 const previewVolume = computed(() => appInfoStore.previewVolume);
 
-const onCanPlay = async () => {
-	if (!preview.value) return;
 
-	await preview.value.play();
-	previewStopped.value = false;
-
-	await adjustVolume(preview.value, previewVolume.value / 100, {
-		duration: 500,
-	});
-};
 
 const onTimeUpdate = async () => {
 	if (!preview.value?.duration || isNaN(preview.value.duration)) return;
@@ -81,7 +72,7 @@ const playPausePreview = async (e: MouseEvent) => {
 
 	if (targetElement.hasAttribute("playing")) {
 		if (preview.value?.paused) {
-			preview.value.play();
+			await preview.value.play().catch(() => { if (icon) icon.innerText = "play_arrow"; });
 			previewStopped.value = false;
 
 			if (icon) icon.innerText = "pause";
@@ -120,12 +111,13 @@ const playPausePreview = async (e: MouseEvent) => {
 
 		previewStopped.value = false;
 
-		await adjustVolume(preview.value, 0, { duration: 250 });
+		const url = targetElement.getAttribute("data-preview");
+		if (!url) { targetElement.removeAttribute("playing"); if (icon) icon.innerText = "play_arrow"; return; }
 		preview.value.pause();
+		preview.value.src = url;
+		preview.value.volume = previewVolume.value / 100;
+		try { await preview.value.play(); } catch { targetElement.removeAttribute("playing"); if (icon) icon.innerText = "play_arrow"; }
 
-		preview.value.src = targetElement.getAttribute("data-preview") ?? "";
-
-		preview.value?.load();
 	}
 };
 
