@@ -5,7 +5,7 @@ import { fetchData } from "@/utils/api-utils";
 import { sendAddToQueue } from "@/utils/downloads";
 import { emitter } from "@/utils/emitter";
 import { isValidURL } from "@/utils/utils";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 
@@ -46,7 +46,7 @@ async function clickPerformSearch(ev: MouseEvent) {
 async function rightClickPerformSearch(ev: MouseEvent) {
 	ev.preventDefault();
 	ev.stopPropagation();
-	const term = searchbar.value.value;
+	const term = searchbar.value.value.trim();
 	if (!term) return;
 
 	await performSearch(term, true);
@@ -123,7 +123,12 @@ async function performSearch(term: string, modifierKey: boolean) {
 	}
 }
 
+watch(() => route.query.term, (term) => {
+	if (searchbar.value && typeof term === "string") searchbar.value.value = term;
+});
+
 onMounted(() => {
+	if (searchbar.value && typeof route.query.term === "string") searchbar.value.value = route.query.term;
 	document.addEventListener("keydown", focusSearchBar);
 	document.addEventListener("keyup", deleteSearchBarContent);
 });
@@ -150,7 +155,6 @@ onUnmounted(() => {
 			name="searchbar"
 			value=""
 			:placeholder="t('searchbar')"
-			autofocus
 			@keydown.enter.prevent="keyPerformSearch($event)"
 		/>
 
