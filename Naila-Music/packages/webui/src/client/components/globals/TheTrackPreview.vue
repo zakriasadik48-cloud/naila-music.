@@ -7,10 +7,11 @@
 		@ended="resetPlayback"
 		@play="syncMediaState"
 		@pause="syncMediaState"
-		@error="resetPlayback"
+		@error="showPlaybackError()"
 		playsinline
 		preload="none"
 	/>
+	<div v-if="playbackError" role="status" class="naila-playback-error">{{ playbackError }} <button type="button" aria-label="Fermer" @click="playbackError = ''">×</button></div>
 </template>
 
 <script setup lang="ts">
@@ -23,6 +24,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const preview = ref<HTMLAudioElement | null>(null);
 const previewStopped = ref(false);
+const playbackError = ref("");
 
 const appInfoStore = useAppInfoStore(pinia);
 const previewVolume = computed(() => appInfoStore.previewVolume);
@@ -38,6 +40,11 @@ const resetPlayback = () => {
 	previewStopped.value = true;
 	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
 	document.querySelectorAll(".preview_controls, .preview_playlist_controls").forEach(el => { el.textContent = "play_arrow"; });
+};
+
+const showPlaybackError = (message = "Lecture impossible. Réessayez ou choisissez un autre titre.") => {
+ resetPlayback();
+ playbackError.value = message;
 };
 
 const onTimeUpdate = async () => {
@@ -81,6 +88,7 @@ const playPausePreview = async (e: MouseEvent) => {
 
 	if (!obj || !preview.value) return;
 
+	playbackError.value = "";
 	const targetElement = obj as HTMLElement;
 	const icon =
 		targetElement.tagName === "I"
@@ -89,7 +97,7 @@ const playPausePreview = async (e: MouseEvent) => {
 
 	if (targetElement.hasAttribute("playing")) {
 		if (preview.value?.paused) {
-			try { await preview.value.play(); } catch { resetPlayback(); return; }
+			try { await preview.value.play(); } catch { showPlaybackError(); return; }
 			previewStopped.value = false;
 
 			if (icon) icon.innerText = "pause";
@@ -129,11 +137,11 @@ const playPausePreview = async (e: MouseEvent) => {
 		previewStopped.value = false;
 
 		const url = targetElement.getAttribute("data-preview");
-		if (!url) { targetElement.removeAttribute("playing"); if (icon) icon.innerText = "play_arrow"; return; }
+		if (!url || url === "undefined" || url === "null") { preview.value.pause(); showPlaybackError("Aucun extrait disponible pour ce titre."); if (icon) icon.innerText = "play_arrow"; return; }
 		preview.value.pause();
 		preview.value.src = url;
 		preview.value.volume = previewVolume.value / 100;
-		try { await preview.value.play(); } catch { resetPlayback(); if (icon) icon.innerText = "play_arrow"; }
+		try { await preview.value.play(); } catch { showPlaybackError(); if (icon) icon.innerText = "play_arrow"; }
 
 	}
 };
@@ -206,3 +214,8 @@ onBeforeUnmount(() => {
 	emitter.off("trackPreview:previewMouseLeave", previewMouseLeave);
 });
 </script>
+
+<style scoped>
+.naila-playback-error { position: fixed; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; z-index: 45; background: #302544; color: #fff; padding: 12px; border-radius: 12px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.naila-playback-error button { color: inherit; background: transparent; border: 0; font-size: 24px; }
+</style>
