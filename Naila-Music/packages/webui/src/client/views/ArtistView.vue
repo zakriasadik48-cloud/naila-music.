@@ -222,7 +222,7 @@ const sortedData = computed(() => {
 				</tr>
 			</tbody>
 		</table>
-		<footer v-if="hasDataLoaded && state.currentTab" class="bg-background-main">
+		<footer v-if="hasDataLoaded && state.currentTab" class="bg-background-main compact-artist-footer">
 			<div style="flex-grow: 1">
 				<button
 					:data-link="downloadLink + '/discography'"
@@ -268,5 +268,10 @@ const sortedData = computed(() => {
  #content .artist-release-table td:first-child span { display: block; word-break: normal; overflow-wrap: break-word; }
  #content .artist-release-table td:first-child { padding: 10px 6px !important; }
  .fixed-footer footer .btn { width: auto !important; font-size: 12px !important; padding: 8px 12px !important; }
+}
+@media (max-width: 767px) {
+ .fixed-footer .compact-artist-footer { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; margin-left: 0; padding: 8px 0; height: auto; }
+ .fixed-footer .compact-artist-footer > div { width: auto !important; flex-grow: 0 !important; }
+ .fixed-footer .compact-artist-footer .btn { width: auto !important; min-width: 0 !important; min-height: 36px; font-size: 12px !important; padding: 7px 10px !important; margin: 0; }
 }
 </style>
