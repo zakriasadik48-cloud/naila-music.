@@ -248,11 +248,12 @@ watch(result, (newValue) => {
 	const { next: nextResult, total, type, data: newData, error } = newValue;
 
 	const currentTabKey = `${type}Tab`;
+	if (!type || !state.results[currentTabKey] || !Array.isArray(newData)) { searchError.value = true; return; }
 	let next = total;
 	state.results[currentTabKey].error = error;
 
 	if (nextResult) {
-		next = parseInt(nextResult.match(/index=(\d*)/)[1]);
+		next = Number(nextResult.match(/index=(\d+)/)?.[1] ?? total);
 	}
 
 	if (state.results[currentTabKey].total !== total) {
@@ -278,7 +279,7 @@ watchEffect(() => {
 	if (props.performScrolledSearch) scrolledSearch();
 });
 
-watch(state.currentTab, (newTab) => {
+watch(() => state.currentTab, (newTab) => {
 	if (isTabLoaded(newTab)) return;
 	performSearch({
 		term: state.results.query,
