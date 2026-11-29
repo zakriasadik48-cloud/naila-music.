@@ -152,6 +152,8 @@ const playPausePreview = (e: MouseEvent) => {
 .table--tracks { display: none !important; }
 .mobile-search-tracks { display: block; width: 100%; min-width: 0; }
 .mobile-track { display: grid; grid-template-columns: 56px minmax(0,1fr) 36px; gap: 12px; align-items: center; padding: 12px 8px; border-bottom: 1px solid rgba(160,140,200,.2); }
+.mobile-track button { background: transparent; border: 0; color: #bba4ff; padding: 0; }
+.mobile-info a { color: #bba4ff; text-decoration: none; }
 .mobile-cover { position: relative; width: 56px; height: 56px; }
 .mobile-cover img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
 .mobile-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; font-size: .85rem; }
