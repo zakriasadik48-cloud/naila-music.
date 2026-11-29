@@ -1,3 +1,8 @@
+<script setup lang="ts">
+import { useI18n } from "vue-i18n";
+const { t } = useI18n();
+</script>
+
 <template>
 	<div class="mb-8 flex flex-col items-start gap-6">
 		<h1 class="text-5xl">Naila Music</h1>
