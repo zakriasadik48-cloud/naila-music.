@@ -254,8 +254,8 @@ const sortedData = computed(() => {
 <style scoped>
 .compact-artist-cover { display: none; }
 @media (max-width: 767px) {
- .compact-artist-header { background-image: none !important; padding: 12px !important; min-height: 100px; gap: 12px; }
- .compact-artist-cover { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; flex: 0 0 76px; }
+ .compact-artist-header { background-image: none !important; padding: 12px !important; min-height: 128px; gap: 12px; }
+ .compact-artist-cover { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 8px; flex: 0 0 104px; }
  .compact-artist-header h1 { font-size: 19px !important; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
  .compact-artist-header [aria-label="download"] { display: none !important; }
 }
