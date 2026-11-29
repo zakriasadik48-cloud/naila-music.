@@ -175,4 +175,10 @@ onMounted(() => {
  #content table td { overflow-wrap: anywhere; }
  #content table td:lang(ar) { font-size: 12px !important; }
 }
+@media (max-width: 767px) {
+ #content table { width: 100%; table-layout: fixed; }
+ #content table th, #content table td { padding-left: 4px !important; padding-right: 4px !important; min-width: 0 !important; }
+ #content table th:last-child, #content table td:last-child { width: 36px !important; padding-right: 8px !important; box-sizing: border-box; text-align: center; }
+ #content table input[type="checkbox"] { flex-shrink: 0; margin: 0; max-width: 20px; }
+}
 </style>
