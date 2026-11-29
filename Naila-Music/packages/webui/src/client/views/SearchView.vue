@@ -180,7 +180,10 @@ function handleMainSearch(newValue) {
 	state.results.artistTab = newValue.ARTIST;
 	state.results.playlistTab = newValue.PLAYLIST;
 
-	if (lastTab.value && lastTab.value.searchType !== "all") {
+	if (route.query.tab === "playlist") {
+		state.currentTab = state.tabs.find((tab) => tab.searchType === "playlist");
+		performSearch({ term: newValue.QUERY, type: "playlist" });
+	} else if (lastTab.value && lastTab.value.searchType !== "all") {
 		state.currentTab = lastTab.value;
 
 		performSearch({
@@ -293,6 +296,7 @@ state.currentTab = state.tabs.find((tab) => tab.searchType === "all");
 
 <template>
 	<div id="search_tab">
+		<h2 v-if="route.query.category" class="mb-4 text-2xl">{{ route.query.category }}</h2>
 		<p v-if="searchError" role="alert">Recherche temporairement indisponible. Réessaie dans quelques instants.</p>
 		<div v-show="isQueryEmpty && !isSearching">
 			<h2>{{ t("search.startSearching") }}</h2>
