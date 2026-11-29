@@ -146,7 +146,7 @@ watch(id, (newId) => {
 						</td>
 						<td class="table__cell--large">
 							<button v-if="track.preview" :data-preview="track.preview" class="btn btn-primary mb-2" @click="playPausePreview"><i class="material-icons">play_arrow</i> Écouter l’extrait</button>
-							<a :href="`https://www.deezer.com/track/${track.id}`" target="_blank" rel="noopener noreferrer" class="block mb-2">Écouter sur Deezer</a>
+							
 							
 							{{
 								track.title +
@@ -205,3 +205,19 @@ watch(id, (newId) => {
 		</div>
 	</div>
 </template>
+
+<style scoped>
+@media (max-width: 767px) {
+ h1 { font-size: 1.8rem; line-height: 1.2; margin-bottom: 1rem; }
+ .table--charts { display: block; width: 100%; }
+ .table--charts tbody { display: block; }
+ .table--charts tr { display: grid; grid-template-columns: 24px 48px minmax(0,1fr) 32px; align-items: center; gap: 6px; padding: 8px 0; }
+ .table--charts td { min-width: 0; width: auto; padding: 3px; overflow-wrap: anywhere; }
+ .table--charts td:nth-child(3) { grid-column: 3; grid-row: 1; }
+ .table--charts td:nth-child(4) { grid-column: 3; grid-row: 2; text-align: left; font-size: .85rem; }
+ .table--charts td:nth-child(5), .table--charts td:nth-child(6) { display: none; }
+ .table--charts td:last-child { grid-column: 4; grid-row: 1; }
+ .table--charts td:nth-child(2) img { width: 44px; }
+ .flex.gap-x-1 { flex-wrap: wrap; gap: 6px; }
+}
+</style>
