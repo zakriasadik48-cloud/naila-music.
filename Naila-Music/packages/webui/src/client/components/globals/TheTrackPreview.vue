@@ -3,7 +3,7 @@
 		id="preview-track"
 		ref="preview"
 		
-		@timeupdate="onTimeUpdate"
+		
 		@ended="resetPlayback"
 		@play="syncMediaState"
 		@pause="syncMediaState"
@@ -18,7 +18,6 @@
 import { pinia } from "@/stores";
 import { useAppInfoStore } from "@/stores/appInfo";
 import { emitter } from "@/utils/emitter";
-import { adjustVolume } from "@/utils/adjust-volume";
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const preview = ref<HTMLAudioElement | null>(null);
@@ -30,15 +29,35 @@ const previewVolume = computed(() => appInfoStore.previewVolume);
 
 
 
+let activeUrl = "";
+let observer: MutationObserver | undefined;
+let requestId = 0;
+
+const syncControls = () => {
+ const playing = Boolean(activeUrl && preview.value && !preview.value.paused && !preview.value.ended);
+ previewStopped.value = !playing;
+ document.querySelectorAll<HTMLElement>("[data-preview]").forEach(el => {
+  const active = playing && el.getAttribute("data-preview") === activeUrl;
+  if (active) el.setAttribute("playing", "true");
+  else el.removeAttribute("playing");
+  const icon = el.matches("i") ? el : el.querySelector(".preview_controls, .preview_playlist_controls");
+  if (icon) {
+   const label = active ? "pause" : "play_arrow";
+   if (icon.textContent?.trim() !== label) icon.textContent = label;
+   if (active) icon.classList.remove("opacity-0");
+  }
+ });
+};
+
 const syncMediaState = () => {
-	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = preview.value?.paused ? "paused" : "playing";
+ syncControls();
+ if ("mediaSession" in navigator) navigator.mediaSession.playbackState = !activeUrl ? "none" : preview.value?.paused ? "paused" : "playing";
 };
 
 const resetPlayback = () => {
-	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
-	previewStopped.value = true;
-	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
-	document.querySelectorAll(".preview_controls, .preview_playlist_controls").forEach(el => { el.textContent = "play_arrow"; });
+ activeUrl = "";
+ syncMediaState();
+ if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
 };
 
 const showPlaybackError = (message = "Lecture impossible. Réessayez ou choisissez un autre titre.") => {
@@ -46,103 +65,42 @@ const showPlaybackError = (message = "Lecture impossible. Réessayez ou choisiss
  playbackError.value = message;
 };
 
-const onTimeUpdate = async () => {
-	if (!preview.value?.duration || isNaN(preview.value.duration)) return;
-
-	let duration = preview.value?.duration;
-
-	if (!isFinite(duration)) {
-		duration = 30;
-	}
-
-	if (duration - preview.value.currentTime >= 1) return;
-	if (previewStopped.value) return;
-
-	await adjustVolume(preview.value, 0, { duration: 800 });
-
-	previewStopped.value = true;
-
-	document
-		.querySelectorAll("a[playing] > .preview_controls")
-		.forEach((control) => {
-			control.classList.add("opacity-0");
-		});
-
-	document.querySelectorAll("[playing]").forEach((el) => {
-		el.removeAttribute("playing");
-	});
-
-	document
-		.querySelectorAll(".preview_controls, .preview_playlist_controls")
-		.forEach((el) => {
-			el.textContent = "play_arrow";
-		});
-};
-
 const playPausePreview = async (e: MouseEvent) => {
-	e.preventDefault();
-	e.stopPropagation();
-
-	const { currentTarget: obj } = e;
-
-	if (!obj || !preview.value) return;
-
-	playbackError.value = "";
-	const targetElement = obj as HTMLElement;
-	const icon =
-		targetElement.tagName === "I"
-			? targetElement
-			: targetElement.querySelector("i");
-
-	if (targetElement.hasAttribute("playing")) {
-		if (preview.value?.paused) {
-			try { await preview.value.play(); } catch { showPlaybackError(); return; }
-			previewStopped.value = false;
-
-			if (icon) icon.innerText = "pause";
-
-			await adjustVolume(preview.value, previewVolume.value / 100, {
-				duration: 500,
-			});
-		} else {
-			previewStopped.value = true;
-
-			if (icon) icon.innerText = "play_arrow";
-
-			await adjustVolume(preview.value, 0, { duration: 250 });
-			preview.value.pause();
-		}
-	} else {
-		document.querySelectorAll("*").forEach((el) => {
-			el.removeAttribute("playing");
-		});
-		targetElement.setAttribute("playing", "true");
-
-		document
-			.querySelectorAll(".preview_controls, .preview_playlist_controls")
-			.forEach((el) => {
-				el.textContent = "play_arrow";
-			});
-
-		document.querySelectorAll(".preview_controls").forEach((el) => {
-			el.classList.add("opacity-0");
-		});
-
-		if (icon) {
-			icon.innerText = "pause";
-			icon.classList.remove("opacity-0");
-		}
-
-		previewStopped.value = false;
-
-		const url = targetElement.getAttribute("data-preview");
-		if (!url || url === "undefined" || url === "null") { preview.value.pause(); showPlaybackError("Aucun extrait disponible pour ce titre."); if (icon) icon.innerText = "play_arrow"; return; }
-		preview.value.pause();
-		preview.value.src = url;
-		preview.value.volume = previewVolume.value / 100;
-		try { await preview.value.play(); } catch { showPlaybackError(); if (icon) icon.innerText = "play_arrow"; }
-
-	}
+ e.preventDefault();
+ e.stopPropagation();
+ const target = e.currentTarget as HTMLElement | null;
+ const audio = preview.value;
+ if (!target || !audio) return;
+ const url = target.getAttribute("data-preview");
+ if (!url || url === "undefined" || url === "null") {
+  playbackError.value = "Aucun extrait disponible pour ce titre.";
+  return;
+ }
+ playbackError.value = "";
+ const id = ++requestId;
+ if (activeUrl === url && !audio.paused && !audio.ended) {
+  audio.pause();
+  return;
+ }
+ if (activeUrl !== url || audio.ended) {
+  audio.pause();
+  activeUrl = url;
+  audio.src = url;
+  if ("mediaSession" in navigator && typeof MediaMetadata !== "undefined") {
+   const cover = target.getAttribute("data-cover");
+   try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+     title: target.getAttribute("data-title") || "Naila Music",
+     artist: target.getAttribute("data-artist") || "",
+     artwork: cover ? [{ src: cover }] : [],
+    });
+   } catch { /* Metadata must not prevent playback. */ }
+  }
+ }
+ audio.volume = previewVolume.value / 100;
+ try { await audio.play(); }
+ catch { if (id === requestId) showPlaybackError(); }
+ if (id === requestId) syncMediaState();
 };
 
 const previewMouseEnter = (e: MouseEvent) => {
@@ -170,9 +128,11 @@ const previewMouseLeave = (e: MouseEvent) => {
 
 // Lifecycle hooks
 onMounted(() => {
+ observer = new MutationObserver(syncControls);
+ observer.observe(document.body, { childList: true, subtree: true });
 	if ("mediaSession" in navigator) {
 		try {
-			navigator.mediaSession.setActionHandler("play", () => { void preview.value?.play().catch(resetPlayback); });
+			navigator.mediaSession.setActionHandler("play", () => { if (activeUrl) void preview.value?.play().catch(() => showPlaybackError()); });
 			navigator.mediaSession.setActionHandler("pause", () => { preview.value?.pause(); });
 		} catch { /* Unsupported browser controls */ }
 	}
@@ -183,6 +143,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+ observer?.disconnect();
 	if ("mediaSession" in navigator) {
 		try { navigator.mediaSession.setActionHandler("play", null); navigator.mediaSession.setActionHandler("pause", null); } catch { /* Unsupported browser controls */ }
 	}
