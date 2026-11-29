@@ -47,7 +47,7 @@ watch(isRefreshingFavorites, (newVal, oldVal) => {
 });
 
 const onRefreshFavorites = () => {
-	refreshFavorites({});
+	refreshFavorites({}).catch(() => toast("Impossible d’actualiser les favoris.", "warning", true));
 };
 
 function playPausePreview(e) {
@@ -84,8 +84,7 @@ function getActiveRelease(tab?: (typeof state.tabs)[number]) {
 
 	switch (tab) {
 		case "playlist":
-			toDownload = favoritePlaylists.value;
-			toDownload.concat(favoriteSpotifyPlaylists);
+			toDownload = [...favoritePlaylists.value, ...favoriteSpotifyPlaylists.value];
 			break;
 		case "album":
 			toDownload = favoriteAlbums.value;
@@ -207,7 +206,7 @@ const activeTabEmpty = computed(() => {
 
 					<p class="secondary-text">
 						{{
-							`${t("globals.by", { artist: release.creator.name })} - ${t(
+							`${t("globals.by", { artist: release.creator?.name || "" })} - ${t(
 								"globals.listTabs.trackN",
 								release.nb_tracks
 							)}`
@@ -243,7 +242,7 @@ const activeTabEmpty = computed(() => {
 
 					<p class="secondary-text">
 						{{
-							`${t("globals.by", { artist: release.creator.name })} - ${t(
+							`${t("globals.by", { artist: release.creator?.name || "" })} - ${t(
 								"globals.listTabs.trackN",
 								release.nb_tracks
 							)}`
@@ -279,7 +278,7 @@ const activeTabEmpty = computed(() => {
 						/>
 						<p class="primary-text">{{ release.title }}</p>
 						<p class="secondary-text">
-							{{ `${t("globals.by", { artist: release.artist.name })}` }}
+							{{ `${t("globals.by", { artist: release.artist?.name || "" })}` }}
 						</p>
 					</div>
 				</router-link>
