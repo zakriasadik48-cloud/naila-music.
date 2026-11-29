@@ -128,11 +128,7 @@ const router = createRouter({
 });
 
 router.beforeEach((to, _, next) => {
-	if (to.name && to.name !== "Home") {
-		document.title = to.name.toString() + " · Deemix";
-	} else {
-		document.title = "Deemix";
-	}
+	document.title = "Naila Music";
 
 	switch (to.name) {
 		case "Tracklist": {
