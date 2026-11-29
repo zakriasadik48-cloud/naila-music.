@@ -285,7 +285,7 @@ function canDownload(bitrate: number) {
 	<div class="fixed-footer">
 		<h1 class="mb-8 text-5xl">{{ t("settings.title") }}</h1>
 
-		<div class="settings-group">
+		<div v-if="false" class="settings-group">
 			<h3 class="settings-group__header">
 				<i class="material-icons">person</i>{{ t("settings.login.title") }}
 			</h3>
