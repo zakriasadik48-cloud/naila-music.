@@ -4,7 +4,7 @@ import { getHomeData } from "@/data/home";
 import { pinia } from "@/stores";
 import { useLoginStore } from "@/stores/login";
 import { sendAddToQueue } from "@/utils/downloads";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 const loginStore = useLoginStore(pinia);
@@ -20,20 +20,29 @@ const isLoggedIn = computed(() => loginStore.isLoggedIn);
 function addToQueue(e) {
 	sendAddToQueue(e.currentTarget.dataset.link);
 }
-function initHome(data) {
-	const {
-		playlists: { data: playlistData },
-		albums: { data: albumData },
-	} = data;
-
-	playlists.value = playlistData;
-	albums.value = albumData;
+const refreshError = ref(false);
+let timer: ReturnType<typeof setInterval>;
+let busy = false;
+async function refreshHome() {
+	if (busy || document.hidden) return;
+	busy = true;
+	try {
+		const data = await getHomeData();
+		if (!Array.isArray(data?.playlists?.data) || !Array.isArray(data?.albums?.data)) throw new Error("Catalogue unavailable");
+		playlists.value = data.playlists.data;
+		albums.value = data.albums.data;
+		refreshError.value = false;
+	} catch { refreshError.value = true; }
+	finally { busy = false; }
 }
-
-onMounted(async () => {
-	const homeData = await getHomeData();
-
-	initHome(homeData);
+onMounted(() => {
+	void refreshHome();
+	timer = setInterval(refreshHome, 300000);
+	document.addEventListener("visibilitychange", refreshHome);
+});
+onUnmounted(() => {
+	clearInterval(timer);
+	document.removeEventListener("visibilitychange", refreshHome);
 });
 </script>
 
@@ -56,6 +65,8 @@ onMounted(async () => {
 		</header>
 		<section class="naila-home-section mt-6">
 			<h2 class="mb-4 text-3xl">Explorer</h2>
+			<p v-if="refreshError" class="mb-3">Catalogue temporairement indisponible.</p>
+			<button class="btn btn-primary mb-4" @click="refreshHome">Actualiser le catalogue</button>
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
 				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Charts' }">Top titres</router-link>
 				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-albums">Albums populaires</a>
@@ -126,7 +137,7 @@ onMounted(async () => {
 						<p class="primary-text">{{ release.title }}</p>
 						<p class="secondary-text">
 							{{
-								`${t("globals.by", { artist: release.user.name })} - ${t(
+								`${t("globals.by", { artist: release.user?.name || "" })} - ${t(
 									"globals.listTabs.trackN",
 									release.nb_tracks
 								)}`
@@ -170,7 +181,7 @@ onMounted(async () => {
 						/>
 						<p class="primary-text">{{ release.title }}</p>
 						<p class="secondary-text">
-							{{ `${t("globals.by", { artist: release.artist.name })}` }}
+							{{ `${t("globals.by", { artist: release.artist?.name || "" })}` }}
 						</p>
 					</div>
 				</router-link>
