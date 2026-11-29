@@ -11,6 +11,11 @@ const handler: ApiHandler["handler"] = async (req, res) => {
 
 	const list_id = String(req.query.id);
 	const list_type = String(req.query.type);
+	if (!["artist", "album", "playlist", "spotifyplaylist", "spotify_playlist"].includes(list_type) || !req.query.id) {
+		res.status(400).send({ error: "Invalid release request" });
+		return;
+	}
+	try {
 	switch (list_type) {
 		case "artist": {
 			const artistAPI = await dz.api.get_artist(list_id);
@@ -111,6 +116,9 @@ const handler: ApiHandler["handler"] = async (req, res) => {
 			res.send(releaseAPI);
 			break;
 		}
+	}
+	} catch {
+		res.status(502).send({ error: "Catalogue temporarily unavailable" });
 	}
 };
 
