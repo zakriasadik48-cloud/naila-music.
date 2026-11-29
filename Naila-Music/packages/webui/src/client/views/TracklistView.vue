@@ -168,6 +168,8 @@ onUnmounted(() => {
 					'\')',
 			}"
 		>
+			<img v-if="image" :src="image" alt="" class="compact-header-cover" />
+			<div class="compact-header-info">
 			<h1 class="m-0 flex items-center text-5xl">
 				{{ title }}
 				<i v-if="explicit" class="material-icons title-icon title-icon--right"
@@ -179,6 +181,7 @@ onUnmounted(() => {
 				<p v-if="metadata">{{ metadata }}</p>
 				<p v-if="release_date">{{ release_date }}</p>
 			</h2>
+			</div>
 		</header>
 
 		<table class="table--tracklist table">
@@ -404,5 +407,13 @@ onUnmounted(() => {
   .compact-tracklist-header h1 { font-size: 25px !important; line-height: 1.15 !important; overflow-wrap: anywhere; }
   .compact-tracklist-header h2 { font-size: 13px !important; line-height: 1.3 !important; margin: 5px 0 0 !important; }
   .compact-tracklist-header h2 p { margin: 2px 0 !important; }
+}
+.compact-header-cover { display: none; }
+@media (max-width: 767px) {
+  .compact-tracklist-header { background-image: none !important; height: auto !important; min-height: 100px !important; max-height: none !important; flex-direction: row !important; align-items: center; justify-content: flex-start !important; gap: 12px; }
+  .compact-header-cover { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; flex: 0 0 76px; }
+  .compact-header-info { min-width: 0; flex: 1; }
+  .compact-tracklist-header h1 { font-size: 19px !important; }
+  .compact-tracklist-header h2 { font-size: 12px !important; }
 }
 </style>
