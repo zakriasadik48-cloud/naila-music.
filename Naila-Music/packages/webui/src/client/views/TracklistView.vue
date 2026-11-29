@@ -160,7 +160,7 @@ onUnmounted(() => {
 
 <template>
 	<div ref="root" class="fixed-footer bg-background-main image-header relative">
-		<header
+		<header class="compact-tracklist-header"
 			:style="{
 				'background-image':
 					'linear-gradient(to bottom, transparent 0%, var(--main-background) 100%), url(\'' +
@@ -398,5 +398,11 @@ onUnmounted(() => {
   .compact-download-footer { display: flex !important; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px !important; padding-right: 68px !important; }
   .compact-download-footer .btn { width: auto !important; min-width: 0 !important; max-width: 100%; min-height: 36px !important; height: auto !important; padding: 7px 12px !important; margin: 0 !important; font-size: 12px !important; line-height: 1.3; border-radius: 8px; justify-content: center; }
   .compact-download-footer .material-icons { font-size: 16px; }
+}
+@media (max-width: 767px) {
+  .compact-tracklist-header { height: 190px !important; min-height: 0 !important; max-height: 190px !important; padding: 14px !important; background-size: cover !important; background-position: center !important; display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; }
+  .compact-tracklist-header h1 { font-size: 25px !important; line-height: 1.15 !important; overflow-wrap: anywhere; }
+  .compact-tracklist-header h2 { font-size: 13px !important; line-height: 1.3 !important; margin: 5px 0 0 !important; }
+  .compact-tracklist-header h2 p { margin: 2px 0 !important; }
 }
 </style>
