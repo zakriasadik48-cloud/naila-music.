@@ -38,8 +38,9 @@ function formatArtistReleases(
 ) {
 	const formattedReleases: Record<string, ArtistRelease[]> = {};
 
-	for (const releaseType in artistReleases) {
+	for (const releaseType in (artistReleases || {})) {
 		const releases = artistReleases[releaseType];
+		if (!Array.isArray(releases)) continue;
 		formattedReleases[releaseType] = [];
 
 		for (const release of releases) {
