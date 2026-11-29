@@ -10,7 +10,7 @@ export function fetchData(
 	});
 
 	return fetch(url.href, { method })
-		.then((response) => response.json())
+		.then((response) => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); })
 		.catch((error) => {
 			console.error(
 				"There has been a problem with your fetch operation:",
