@@ -124,6 +124,14 @@ const handler: ApiHandler["handler"] = async (req, res) => {
 			type: originalTopResult.__TYPE__,
 		};
 		switch (topResult.type) {
+			case "song":
+			case "track":
+				topResult.type = "track";
+				topResult.id = originalTopResult.SNG_ID;
+				topResult.title = originalTopResult.SNG_TITLE;
+				topResult.artist = originalTopResult.ART_NAME;
+				topResult.picture = `https://e-cdns-images.dzcdn.net/images/cover/${originalTopResult.ALB_PICTURE}`;
+				break;
 			case "artist":
 				topResult.id = originalTopResult.ART_ID;
 				topResult.picture = `https://e-cdns-images.dzcdn.net/images/artist/${originalTopResult.ART_PICTURE}`;
