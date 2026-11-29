@@ -89,7 +89,7 @@ watch(id, (newId) => {
 		</h1>
 
 		<div v-if="country === ''">
-			<div class="release-grid">
+			<div class="release-grid chart-country-grid">
 				<div
 					v-for="release in countries"
 					:key="release.id"
@@ -221,5 +221,10 @@ watch(id, (newId) => {
  .table--charts td:nth-child(2) img { width: 48px; height: 48px; object-fit: cover; }
  .table--charts :deep(.preview_controls) { opacity: 1 !important; }
  .flex.gap-x-1 { flex-wrap: wrap; gap: 6px; }
+}
+@media (max-width: 767px) {
+ .chart-country-grid.release-grid { grid-template-columns: repeat(4,minmax(0,1fr)) !important; gap: 8px !important; }
+ .chart-country-grid .release { height: auto !important; aspect-ratio: 1; }
+ .chart-country-grid .coverart { display: block; height: auto !important; aspect-ratio: 1; }
 }
 </style>
