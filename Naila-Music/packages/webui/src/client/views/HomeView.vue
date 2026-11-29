@@ -20,6 +20,7 @@ const isLoggedIn = computed(() => loginStore.isLoggedIn);
 function addToQueue(e) {
 	sendAddToQueue(e.currentTarget.dataset.link);
 }
+function documentScroll(id: string) { document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
 const refreshError = ref(false);
 let timer: ReturnType<typeof setInterval>;
 let busy = false;
@@ -69,8 +70,8 @@ onUnmounted(() => {
 			<button class="btn btn-primary mb-4" @click="refreshHome">Actualiser le catalogue</button>
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
 				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Charts' }">Top titres</router-link>
-				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-albums">Albums populaires</a>
-				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-playlists">Playlists</a>
+				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-albums" @click.prevent="documentScroll('naila-albums')">Albums populaires</a>
+				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-playlists" @click.prevent="documentScroll('naila-playlists')">Playlists</a>
 				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Favorites' }">Favoris</router-link>
 				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Search' }">Recherche</router-link>
 			</div>
@@ -84,10 +85,11 @@ onUnmounted(() => {
 
 		<section
 			id="naila-playlists"
-			v-if="playlists.length"
+			
 			class="naila-home-section"
 		>
 			<h2 class="mb-6 text-3xl">{{ t("home.sections.popularPlaylists") }}</h2>
+			<p v-if="!playlists.length" class="mb-4">Aucune playlist disponible pour le moment.</p>
 			<div class="release-grid">
 				<router-link
 					v-for="release in playlists"
@@ -128,11 +130,11 @@ onUnmounted(() => {
 
 		<section
 			id="naila-albums"
-			v-if="albums.length"
+			
 			class="naila-home-section"
 		>
 			<h2 class="mb-6 text-3xl">{{ t("home.sections.popularAlbums") }}</h2>
-			<div class="release-grid">
+			<p v-if="!albums.length" class="mb-4">Aucun album disponible pour le moment.</p><div class="release-grid">
 				<router-link
 					v-for="release in albums"
 					:key="release.id"
