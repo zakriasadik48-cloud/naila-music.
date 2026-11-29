@@ -39,7 +39,7 @@ const playPausePreview = (e: MouseEvent) => {
 			<template v-else>
 			<div class="mobile-search-tracks">
 				<article v-for="track in viewInfo.data.slice(0, itemsToShow)" :key="track.trackLink" class="mobile-track">
-					<button class="mobile-cover" :data-preview="track.trackPreview" :disabled="!track.trackPreview" aria-label="Écouter" @click="playPausePreview($event)"><img :src="track.albumPicture" alt="" /><PreviewControls v-if="track.trackPreview" /></button>
+					<button class="mobile-cover" :data-preview="track.trackPreview" :data-title="formatTitle(track)" :data-artist="track.artistName" :data-cover="track.albumPicture" :disabled="!track.trackPreview" aria-label="Écouter" @click="playPausePreview($event)"><img :src="track.albumPicture" alt="" /><PreviewControls v-if="track.trackPreview" /></button>
 					<div class="mobile-info"><strong>{{ formatTitle(track) }}</strong><router-link :to="{ name: 'Artist', params: { id: track.artistID } }">{{ track.artistName }}</router-link><router-link :to="{ name: 'Album', params: { id: track.albumID } }">{{ track.albumTitle }}</router-link><small>{{ convertDuration(track.trackDuration) }}</small></div>
 					<button :data-link="track.trackLink" class="mobile-download" aria-label="Télécharger" @click.stop="$emit('add-to-queue', $event)"><i class="material-icons">get_app</i></button>
 				</article>
@@ -67,7 +67,7 @@ const playPausePreview = (e: MouseEvent) => {
 						<td class="table__icon table__icon--big">
 							<span
 								class="relative inline-block cursor-pointer rounded"
-								:data-preview="track.trackPreview"
+								:data-preview="track.trackPreview" :data-title="formatTitle(track)" :data-artist="track.artistName" :data-cover="track.albumPicture"
 								@click="playPausePreview($event)"
 							>
 								<PreviewControls v-if="track.trackPreview" />
