@@ -5,6 +5,8 @@
 		
 		@timeupdate="onTimeUpdate"
 		@ended="resetPlayback"
+		@play="syncMediaState"
+		@pause="syncMediaState"
 		@error="resetPlayback"
 		playsinline
 		preload="none"
@@ -27,7 +29,12 @@ const previewVolume = computed(() => appInfoStore.previewVolume);
 
 
 
+const syncMediaState = () => {
+	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = preview.value?.paused ? "paused" : "playing";
+};
+
 const resetPlayback = () => {
+	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
 	previewStopped.value = true;
 	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
 	document.querySelectorAll(".preview_controls, .preview_playlist_controls").forEach(el => { el.textContent = "play_arrow"; });
@@ -174,6 +181,12 @@ const previewMouseLeave = (e: MouseEvent) => {
 
 // Lifecycle hooks
 onMounted(() => {
+	if ("mediaSession" in navigator) {
+		try {
+			navigator.mediaSession.setActionHandler("play", () => { void preview.value?.play().catch(resetPlayback); });
+			navigator.mediaSession.setActionHandler("pause", () => { preview.value?.pause(); });
+		} catch { /* Unsupported browser controls */ }
+	}
 	router.beforeEach((_, __, next) => {
 		stopStackedTabsPreview();
 		next();
@@ -185,6 +198,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+	if ("mediaSession" in navigator) {
+		try { navigator.mediaSession.setActionHandler("play", null); navigator.mediaSession.setActionHandler("pause", null); } catch { /* Unsupported browser controls */ }
+	}
 	emitter.off("trackPreview:playPausePreview", playPausePreview);
 	emitter.off("trackPreview:previewMouseEnter", previewMouseEnter);
 	emitter.off("trackPreview:previewMouseLeave", previewMouseLeave);
