@@ -136,7 +136,7 @@ const sortedData = computed(() => {
 			</BaseTab>
 		</BaseTabs>
 
-		<table v-if="hasDataLoaded" class="table">
+		<table v-if="hasDataLoaded" class="table artist-release-table">
 			<thead>
 				<tr>
 					<th
@@ -258,5 +258,15 @@ const sortedData = computed(() => {
  .compact-artist-cover { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 8px; flex: 0 0 104px; }
  .compact-artist-header h1 { font-size: 19px !important; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
  .compact-artist-header [aria-label="download"] { display: none !important; }
+}
+@media (max-width: 767px) {
+ #content .artist-release-table { display: table !important; table-layout: fixed; width: 100%; }
+ #content .artist-release-table th:nth-child(2), #content .artist-release-table td:nth-child(2), #content .artist-release-table th:nth-child(3), #content .artist-release-table td:nth-child(3) { display: none; }
+ #content .artist-release-table td:first-child { display: table-cell; width: auto; }
+ #content .artist-release-table td:first-child .coverart { float: left; margin: 0 10px 0 0; width: 48px !important; height: 48px !important; }
+ #content .artist-release-table td:first-child div { overflow: hidden; min-width: 0; }
+ #content .artist-release-table td:first-child span { display: block; word-break: normal; overflow-wrap: break-word; }
+ #content .artist-release-table td:first-child { padding: 10px 6px !important; }
+ .fixed-footer footer .btn { width: auto !important; font-size: 12px !important; padding: 8px 12px !important; }
 }
 </style>
