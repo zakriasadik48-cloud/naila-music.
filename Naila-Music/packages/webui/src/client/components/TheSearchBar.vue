@@ -102,7 +102,7 @@ async function performSearch(term: string, modifierKey: boolean) {
 		sendAddToQueue(term);
 	} else {
 		// The user is searching a normal string
-		if (isShowingSearch && isSameAsLastSearch) return;
+		
 
 		/*
 				isShowing 		isSame
@@ -117,6 +117,7 @@ async function performSearch(term: string, modifierKey: boolean) {
 			name: "Search",
 			query: {
 				term,
+				...(isShowingSearch && isSameAsLastSearch ? { retry: String(Date.now()) } : {}),
 			},
 		});
 	}
