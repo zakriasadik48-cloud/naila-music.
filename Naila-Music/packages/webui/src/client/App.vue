@@ -190,4 +190,8 @@ onMounted(() => {
  .release-grid .release { width:100% !important; }
  .release-grid img { width:100% !important; max-width:100% !important; object-fit:cover; }
 }
+@media (max-width: 767px) {
+ .cover-container .download_overlay, button[aria-label="Open downloads"] { display: none !important; }
+ .cover-container:hover .coverart { opacity: 1; }
+}
 </style>
