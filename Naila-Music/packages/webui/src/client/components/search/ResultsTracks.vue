@@ -36,7 +36,15 @@ const playPausePreview = (e: MouseEvent) => {
 				<h1 class="text-center">{{ t("search.noResultsTrack") }}</h1>
 			</div>
 
-			<table v-else class="table--tracks table w-full">
+			<template v-else>
+			<div class="mobile-search-tracks">
+				<article v-for="track in viewInfo.data.slice(0, itemsToShow)" :key="track.trackLink" class="mobile-track">
+					<button class="mobile-cover" :data-preview="track.trackPreview" :disabled="!track.trackPreview" aria-label="Écouter" @click="playPausePreview($event)"><img :src="track.albumPicture" alt="" /><PreviewControls v-if="track.trackPreview" /></button>
+					<div class="mobile-info"><strong>{{ formatTitle(track) }}</strong><router-link :to="{ name: 'Artist', params: { id: track.artistID } }">{{ track.artistName }}</router-link><router-link :to="{ name: 'Album', params: { id: track.albumID } }">{{ track.albumTitle }}</router-link><small>{{ convertDuration(track.trackDuration) }}</small></div>
+					<button :data-link="track.trackLink" aria-label="Télécharger" @click.stop="$emit('add-to-queue', $event)"><i class="material-icons">get_app</i></button>
+				</article>
+			</div>
+			<table class="table--tracks table w-full">
 				<thead v-if="wantHeaders">
 					<tr class="capitalize">
 						<th class="h-12 pb-3" colspan="2">
@@ -133,24 +141,22 @@ const playPausePreview = (e: MouseEvent) => {
 					</tr>
 				</tbody>
 			</table>
+			</template>
 		</template>
 	</section>
 </template>
 
 <style scoped>
+.mobile-search-tracks { display: none; }
 @media (max-width: 767px) {
-.table--tracks { display: block; width: 100%; min-width: 0; }
-.table--tracks thead { display: none; }
-.table--tracks tbody { display: block; width: 100%; }
-.table--tracks tbody tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) 32px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 10px; width: 100%; }
-.table--tracks tbody td { position: static; width: auto; min-width: 0; height: auto; padding: 0; text-align: left; }
-.table--tracks tbody td:nth-child(1) { grid-column: 1; grid-row: 1 / 3; }
-.table--tracks tbody td:nth-child(1) img { width: 48px; height: 48px; object-fit: cover; }
-.table--tracks tbody td:nth-child(2) { grid-column: 2; grid-row: 1; }
-.table--tracks tbody td:nth-child(2) div { position: static; display: block; height: auto; overflow-wrap: anywhere; }
-.table--tracks tbody td:nth-child(3) { grid-column: 2; grid-row: 2; font-size: .85rem; opacity: .8; overflow-wrap: anywhere; }
-.table--tracks tbody td:nth-child(4), .table--tracks tbody td:nth-child(5) { display: none; }
-.table--tracks tbody td:nth-child(6) { grid-column: 3; grid-row: 1 / 3; text-align: center; }
-.table--tracks :deep(.preview_controls) { opacity: 1; }
+.table--tracks { display: none !important; }
+.mobile-search-tracks { display: block; width: 100%; min-width: 0; }
+.mobile-track { display: grid; grid-template-columns: 56px minmax(0,1fr) 36px; gap: 12px; align-items: center; padding: 12px 8px; border-bottom: 1px solid rgba(160,140,200,.2); }
+.mobile-cover { position: relative; width: 56px; height: 56px; }
+.mobile-cover img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+.mobile-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; font-size: .85rem; }
+.mobile-info strong { font-size: .95rem; }
+.mobile-info a, .mobile-info small { opacity: .8; }
+.mobile-cover :deep(.preview_controls) { opacity: 1; }
 }
 </style>
