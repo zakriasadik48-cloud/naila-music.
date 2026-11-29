@@ -163,4 +163,16 @@ onMounted(() => {
  .table { display: block; max-width: 100%; overflow-x: auto; }
  input { font-size: 16px; }
 }
+@media (max-width: 767px) {
+ #content table td, #content table th {
+  font-size: 13px !important;
+  line-height: 1.4;
+ }
+ #content table td a, #content table td p, #content table td span:not(.material-icons) {
+  font-size: inherit !important;
+  line-height: inherit;
+ }
+ #content table td { overflow-wrap: anywhere; }
+ #content table td:lang(ar) { font-size: 12px !important; }
+}
 </style>
