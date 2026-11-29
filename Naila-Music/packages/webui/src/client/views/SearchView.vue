@@ -126,6 +126,7 @@ const searchedTerm = computed(
 );
 const isQueryEmpty = computed(() => state.results.query === "");
 const isSearching = ref(false);
+const searchError = ref(false);
 const isMainSearchCached = computed(
 	() => Object.keys(searchResult.value).length !== 0
 );
@@ -158,8 +159,8 @@ if (isMainSearchCached.value && !isNewSearch.value) {
 }
 
 if (searchedTerm.value && (!isMainSearchCached.value || isNewSearch.value)) {
-	performMainSearch(searchedTerm.value);
 	isSearching.value = true;
+	performMainSearch(searchedTerm.value).catch(() => { searchError.value = true; isSearching.value = false; });
 }
 
 function handleMainSearch(newValue) {
@@ -291,6 +292,7 @@ state.currentTab = state.tabs.find((tab) => tab.searchType === "all");
 
 <template>
 	<div id="search_tab">
+		<p v-if="searchError" role="alert">Recherche temporairement indisponible. Réessaie dans quelques instants.</p>
 		<div v-show="isQueryEmpty && !isSearching">
 			<h2>{{ t("search.startSearching") }}</h2>
 			<p>{{ t("search.description") }}</p>
