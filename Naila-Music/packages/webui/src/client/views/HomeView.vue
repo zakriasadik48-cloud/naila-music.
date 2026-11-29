@@ -15,6 +15,13 @@ const playlists = ref([]);
 const albums = ref([]);
 const genres = ["Rap", "R&B", "Pop", "Raï", "Chaâbi", "Musique orientale", "Rock", "Jazz", "Afro", "Électro", "Classique", "Reggae"];
 
+const genreQueries: Record<string, string> = {
+	"Raï": "rai algerien",
+	"Chaâbi": "chaabi algerien",
+	"Musique orientale": "musique arabe orientale",
+	"Afro": "afrobeats",
+	"Classique": "musique classique",
+};
 const isLoggedIn = computed(() => loginStore.isLoggedIn);
 
 function addToQueue(e) {
@@ -77,7 +84,7 @@ onUnmounted(() => {
 			</div>
 			<h2 class="mb-4 mt-8 text-3xl">Genres musicaux</h2>
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-				<router-link v-for="genre in genres" :key="genre" class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Search', query: { term: genre } }">{{ genre }}</router-link>
+				<router-link v-for="genre in genres" :key="genre" class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Search', query: { term: genreQueries[genre] || genre } }">{{ genre }}</router-link>
 			</div>
 		</section>
 
