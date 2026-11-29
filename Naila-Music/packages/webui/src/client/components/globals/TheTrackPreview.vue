@@ -11,7 +11,6 @@
 		playsinline
 		preload="none"
 	/>
-	<div v-if="activePreview && !playbackError" class="naila-mini-player"><img v-if="trackCover" :src="trackCover" alt="" class="mini-cover" /><i v-else class="material-icons" aria-hidden="true">music_note</i><div class="mini-info"><strong>{{ trackTitle }}</strong><small>{{ trackArtist }}</small><progress :value="progress" max="100" aria-label="Progression de l’extrait"></progress></div><button type="button" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="toggleMini"><i class="material-icons">{{ isPlaying ? "pause" : "play_arrow" }}</i></button><button type="button" aria-label="Fermer le lecteur" @click="closeMini">×</button></div>
 	<div v-if="playbackError" role="status" class="naila-playback-error">{{ playbackError }} <button type="button" aria-label="Fermer" @click="playbackError = ''">×</button></div>
 </template>
 
@@ -26,14 +25,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 const preview = ref<HTMLAudioElement | null>(null);
 const previewStopped = ref(false);
 const playbackError = ref("");
-const activePreview = ref(false);
-const trackTitle = ref("Extrait musical");
-const trackArtist = ref("");
-const trackCover = ref("");
-const progress = ref(0);
-const isPlaying = ref(false);
-const toggleMini = async () => { if (!preview.value) return; if (preview.value.paused) { preview.value.volume = previewVolume.value / 100; try { await preview.value.play(); } catch { showPlaybackError(); } } else preview.value.pause(); };
-const closeMini = () => { preview.value?.pause(); activePreview.value = false; resetPlayback(); };
 
 const appInfoStore = useAppInfoStore(pinia);
 const previewVolume = computed(() => appInfoStore.previewVolume);
@@ -41,14 +32,10 @@ const previewVolume = computed(() => appInfoStore.previewVolume);
 
 
 const syncMediaState = () => {
- isPlaying.value = !!preview.value && !preview.value.paused;
- if (isPlaying.value) activePreview.value = true;
 	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = preview.value?.paused ? "paused" : "playing";
 };
 
 const resetPlayback = () => {
- isPlaying.value = false;
- activePreview.value = false;
 	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
 	previewStopped.value = true;
 	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
@@ -64,7 +51,6 @@ const onTimeUpdate = async () => {
 	if (!preview.value?.duration || isNaN(preview.value.duration)) return;
 
 	let duration = preview.value?.duration;
- progress.value = Number.isFinite(duration) ? Math.min(100, 100 * preview.value.currentTime / duration) : 0;
 
 	if (!isFinite(duration)) {
 		duration = 30;
@@ -153,11 +139,7 @@ const playPausePreview = async (e: MouseEvent) => {
 		const url = targetElement.getAttribute("data-preview");
 		if (!url || url === "undefined" || url === "null") { preview.value.pause(); showPlaybackError("Aucun extrait disponible pour ce titre."); if (icon) icon.innerText = "play_arrow"; return; }
 		preview.value.pause();
-		trackTitle.value = targetElement.dataset.title || "Extrait musical";
- trackArtist.value = targetElement.dataset.artist || "";
- trackCover.value = targetElement.dataset.cover || "";
- progress.value = 0;
- preview.value.src = url;
+		preview.value.src = url;
 		preview.value.volume = previewVolume.value / 100;
 		try { await preview.value.play(); } catch { showPlaybackError(); if (icon) icon.innerText = "play_arrow"; }
 
@@ -236,16 +218,4 @@ onBeforeUnmount(() => {
 <style scoped>
 .naila-playback-error { position: fixed; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; z-index: 45; background: #302544; color: #fff; padding: 12px; border-radius: 12px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .naila-playback-error button { color: inherit; background: transparent; border: 0; font-size: 24px; }
-</style>
-
-<style scoped>
-.naila-mini-player { display:none; }
-@media(max-width:767px){ .naila-mini-player { display:flex; position:fixed; bottom:calc(65px + env(safe-area-inset-bottom, 0px)); left:8px; right:8px; z-index:30; align-items:center; gap:10px; padding:8px 12px; background:#302544; color:#fff; border-radius:12px; font-size:13px; } .naila-mini-player span { flex:1; } .naila-mini-player button { background:transparent; color:#bba4ff; border:0; min-width:36px; min-height:36px; font-size:22px; } }
-</style>
-<style scoped>
-.mini-cover { width:40px; height:40px; object-fit:cover; border-radius:6px; flex-shrink:0; }
-.mini-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
-.mini-info strong,.mini-info small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.mini-info small { font-size:11px; opacity:.8; }
-.mini-info progress { width:100%; height:3px; accent-color:#bba4ff; }
 </style>
