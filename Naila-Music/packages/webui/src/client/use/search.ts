@@ -11,14 +11,21 @@ interface Result {
 
 const result = ref<Result>({});
 
+let activeTerm = "";
+let generation = 0;
+
 function performSearch({ term, type, start = 0, nb = 30 }) {
+	if (term !== activeTerm) { activeTerm = term; generation++; }
+	const requestGeneration = generation;
 	fetchData("search", {
 		term,
 		type,
 		start,
 		nb,
 	}).then((data) => {
-		result.value = data;
+		if (requestGeneration === generation) result.value = data;
+	}).catch(() => {
+		if (requestGeneration === generation) result.value = { type, error: "Recherche temporairement indisponible" };
 	});
 }
 
