@@ -13,11 +13,16 @@ const { t } = useI18n();
 
 const playlists = ref([]);
 const albums = ref([]);
-const genres = ["Rap", "R&B", "Pop", "Raï", "Chaâbi", "Musique orientale", "Rock", "Jazz", "Afro", "Électro", "Classique", "Reggae"];
+const genres = ["Raï algérien", "Chaâbi algérien", "Chaâbi marocain", "Musique amazighe", "Gnawa", "Kabyle", "Staïfi", "Musique tunisienne", "Musique égyptienne", "Musique orientale", "Musique andalouse", "Rap maghrébin", "Rap", "R&B", "Pop", "Rock", "Jazz", "Afro", "Électro", "Classique", "Reggae"];
 
 const genreQueries: Record<string, string> = {
-	"Raï": "rai algerien",
-	"Chaâbi": "chaabi algerien",
+	"Raï algérien": "rai algerien",
+	"Chaâbi algérien": "chaabi algerien",
+	"Chaâbi marocain": "chaabi marocain",
+	"Musique amazighe": "musique amazigh",
+	"Gnawa": "gnawa maroc",
+	"Kabyle": "musique kabyle",
+	"Staïfi": "musique staifi",
 	"Musique orientale": "musique arabe orientale",
 	"Afro": "afrobeats",
 	"Classique": "musique classique",
