@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: naila-music.
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    dockerfilePath: ./Naila-Music/Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: DEEMIX_SINGLE_USER
+        value: 'false'
+      - key: NAILA_HTTP_USER
+        generateValue: true
+      - key: NAILA_HTTP_PASSWORD
+        generateValue: true

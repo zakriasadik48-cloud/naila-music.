@@ -1,0 +1,135 @@
+/* Naila Music — presentation layer only. Original app state and APIs unchanged. */
+:root {
+  --naila-accent-rgb: 190 166 255;
+  --primary-color: #bda5ff;
+  --naila-action: #7046cc;
+  --naila-action-hover: #8056dd;
+  --naila-muted: #a7a4b5;
+  --naila-line: #ffffff12;
+  --naila-card: #1b1924;
+  --naila-active: #2b2240;
+  --naila-radius: 14px;
+  --main-scroll: #3a3548;
+  --panels-scroll: #3a3548;
+}
+:root[data-theme="dark"] {
+  --main-background: #101016;
+  --secondary-background: #1c1b25;
+  --foreground: #f3f0f9;
+  --panels-background: #15141d;
+  --table-bg: #15141c;
+  --table-zebra: #1a1922;
+  --table-highlight: #29233a;
+}
+:root[data-theme="purple"] {
+  --main-background: #161022;
+  --secondary-background: #251b36;
+  --foreground: #f6f1ff;
+  --panels-background: #1e162c;
+  --table-bg: #1c1429;
+  --table-zebra: #231a32;
+  --table-highlight: #39284e;
+  --naila-card: #251b36;
+  --naila-active: #39284e;
+}
+:root[data-theme="light"] {
+  --naila-accent-rgb: 105 61 189;
+  --primary-color: #693dbd;
+  --main-background: #f7f6fb;
+  --secondary-background: #eeebf5;
+  --foreground: #211b2c;
+  --panels-background: #ffffff;
+  --table-bg: #fff;
+  --table-zebra: #f2eff8;
+  --table-highlight: #e6dff4;
+  --naila-muted: #696377;
+  --naila-line: #211b2c19;
+  --naila-card: #ffffff;
+  --naila-active: #eee7ff;
+  --main-scroll: #c9c1d9;
+  --panels-scroll: #c9c1d9;
+}
+body { font-family: "Open Sans", system-ui, sans-serif; background: var(--main-background); color: var(--foreground); }
+:where(button, a, input, select, [tabindex]):focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+a { color: var(--primary-color); }
+.app-container { height: 100dvh; min-height: 0; }
+.app-container .content-container { flex: 1 1 0; min-width: 0; height: 100dvh; }
+.app-container .mobile-header { flex: 0 0 auto; padding: 18px 26px 12px; }
+.app-container .mobile-header #search { margin: 0; min-width: 0; max-width: 760px; min-height: 50px; border: 1px solid var(--naila-line); border-radius: 13px; }
+.app-container #search #searchbar { font-family: inherit; font-size: .92rem; font-weight: 400; }
+.app-container #search #searchbar::placeholder { color: var(--naila-muted); }
+.app-container #search .search__icon { width: 24px; height: 24px; }
+.app-container #search .search__icon i { font-size: 24px; color: var(--naila-muted); }
+.app-container #search:focus-within { border-color: var(--primary-color); }
+.app-container #search .searchButton { background: var(--naila-action); color: white; }
+.app-container #content { flex: 1 1 auto; height: auto; min-height: 0; padding: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--main-scroll) transparent; }
+.app-container #container { width: calc(100% - 52px); max-width: 1280px; padding: 12px 0 32px; }
+.app-container #container .naila-back-button { width: 42px; height: 42px; margin: 0 0 16px; }
+.app-container #container .naila-back-button i { font-size: 24px; }
+.naila-sidebar { flex-shrink: 0; border-inline-end: 1px solid var(--naila-line); width: 228px; overflow-y: auto; scrollbar-width: thin; }
+.naila-sidebar.slim-sidebar { width: 80px; }
+.naila-brand { display: flex; align-items: center; gap: 12px; padding: 27px 20px 34px; text-decoration: none; color: var(--foreground); }
+.naila-brand-icon { width: 46px; height: 46px; flex-shrink: 0; }
+.naila-wordmark { display: flex; flex-direction: column; line-height: 1.05; }
+.naila-wordmark strong { font-size: 1.38rem; font-weight: 800; letter-spacing: .16em; }
+.naila-wordmark small { margin-top: 6px; font-size: .64rem; letter-spacing: .37em; color: var(--primary-color); font-weight: 700; }
+.slim-sidebar .naila-brand { justify-content: center; padding-inline: 8px; }
+.naila-nav-label { margin: 0 22px 10px; color: var(--naila-muted); font-size: .62rem; font-weight: 700; letter-spacing: .13em; }
+.naila-sidebar .naila-nav { gap: 5px; padding: 0 10px; }
+.naila-sidebar .naila-nav-item { width: 100%; height: 48px; min-height: 48px; padding: 0 12px; border-radius: 10px; color: var(--naila-muted); font-size: .88rem; font-weight: 600; }
+.naila-sidebar .naila-nav-item .side_icon { padding: 0; font-size: 22px; }
+.naila-sidebar .naila-nav-item:hover { color: var(--foreground); background: var(--secondary-background); }
+.naila-sidebar .naila-nav-item.naila-active { background: var(--naila-active); color: var(--foreground); }
+.naila-sidebar .naila-nav-item.naila-active::before { content: ""; position: absolute; inset-inline-start: 0; top: 12px; bottom: 12px; width: 3px; background: var(--primary-color); border-radius: 3px; }
+.naila-sidebar-tagline { border-top: 1px solid var(--naila-line); margin: 20px 20px 18px; padding-top: 18px; color: var(--naila-muted); font-size: .73rem; }
+.naila-hero { position: relative; overflow: hidden; isolation: isolate; min-height: 252px; display: flex; align-items: center; padding: clamp(24px, 4vw, 42px); border-radius: 20px; background: radial-gradient(ellipse at 92% 20%, #8b5ee34d, transparent 56%), linear-gradient(120deg, #21192f 5%, #342353 64%, #251b39); color: #fff; border: 1px solid #c5a5ff26; }
+.naila-hero-copy { position: relative; z-index: 1; width: min(100%, 440px); }
+.naila-eyebrow { display: flex; align-items: center; gap: 8px; font-size: .65rem; font-weight: 700; letter-spacing: .15em; color: #d6c3ff; margin-bottom: 16px; }
+.naila-eyebrow span { width: 7px; height: 7px; border-radius: 50%; background: #d5bcff; box-shadow: 0 0 14px #c6a5ff; }
+.naila-hero h1 { font-size: clamp(1.9rem, 3.2vw, 3.15rem); font-weight: 800; letter-spacing: -.05em; line-height: 1.1; max-width: 390px; margin: 0 0 12px; }
+.naila-hero-intro { color: #ded3ef; line-height: 1.65; font-size: .88rem; max-width: 330px; margin-bottom: 24px; }
+.naila-hero-action { display: inline-flex; gap: 8px; align-items: center; background: #d7c3ff; color: #25143e; font-weight: 700; font-size: .85rem; border-radius: 10px; padding: 11px 17px; text-decoration: none; text-transform: capitalize; }
+.naila-hero-action:hover { background: #e9dcff; }
+.naila-hero-action i { font-size: 20px; }
+.naila-hero-art { position: absolute; right: -24px; top: 50%; transform: translateY(-50%); width: 300px; height: 300px; z-index: -1; opacity: .8; pointer-events: none; }
+.naila-orbit { position: absolute; border: 1px solid #e3c9ff36; border-radius: 50%; inset: 5px; }
+.naila-orbit-inner { inset: 20px; border-style: dashed; }
+.naila-record { position: absolute; inset: 38px; border-radius: 50%; display: grid; place-items: center; background: repeating-radial-gradient(circle at center, #20172d 0 3px, #40305c 4px 5px, #271d38 6px 9px); border: 1px solid #bda1ef60; box-shadow: 0 20px 48px #0e081a8c, inset 0 0 32px #9a6ded50; }
+.naila-record::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(from 25deg, transparent, #e1c7ff38 45deg, transparent 90deg, transparent 180deg, #e1c7ff24 225deg, transparent 270deg); }
+.naila-record-center { width: 84px; height: 84px; border-radius: 50%; background: #aa85ef; display: grid; place-items: center; z-index: 1; }
+.naila-record-center img { width: 57px; height: 57px; }
+.naila-account-card { margin: 20px 0 8px; padding: 20px; border: 1px solid var(--naila-line); border-radius: var(--naila-radius); background: var(--naila-card); }
+.naila-account-title { font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+.naila-account-card p { color: var(--naila-muted); font-size: .88rem; line-height: 1.6; }
+.naila-home-section { padding: 27px 0 8px; }
+.naila-home-section h2 { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; margin-bottom: 15px; }
+.naila-home-section .release-grid { grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 14px; }
+.naila-home-section .release { display: block; width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--naila-line); border-radius: 13px; background: var(--naila-card); transition: background .18s, transform .18s; }
+.naila-home-section .release:hover { background: var(--secondary-background); transform: translateY(-2px); }
+.naila-home-section .cover-container { width: 100%; height: auto; aspect-ratio: 1; }
+.naila-home-section .cover-container .coverart { height: 100%; object-fit: cover; border-radius: 9px; }
+.naila-home-section .primary-text { font-size: .9rem; font-weight: 700; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.naila-home-section .secondary-text { font-size: .75rem; color: var(--naila-muted); opacity: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#app .btn { border-radius: 9px; text-transform: none; min-height: 34px; }
+#app .btn-primary { background: var(--naila-action); color: #fff; }
+#app .btn-primary:hover { background: var(--naila-action-hover); border-color: transparent; }
+#app .section-tabs__tab { border: 0; border-bottom: 2px solid var(--naila-line); font-size: .95rem; padding: 12px; }
+#app .section-tabs__tab.active { border-bottom-color: var(--primary-color); color: var(--primary-color); }
+#app .table { border-radius: 10px; }
+#app .table th { font-size: .8rem; color: var(--naila-muted); }
+#app input[type="text"], #app input[type="password"], #app input[type="number"], #app select { border-radius: 9px; border: 1px solid var(--naila-line); }
+.naila-download-panel { flex-shrink: 0; border-inline-start: 1px solid var(--naila-line); position: relative; }
+.naila-queue-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 12px; text-align: center; color: var(--naila-muted); font-size: .82rem; }
+.naila-queue-empty i { font-size: 30px; color: var(--primary-color); background: var(--naila-active); padding: 13px; border-radius: 14px; }
+@media (max-width: 1100px) { .naila-hero-art { right: -85px; opacity: .42; } }
+@media (max-width: 767px) {
+  .app-container .mobile-header { padding: 12px; }
+  .app-container .mobile-header #search { min-height: 48px; }
+  .app-container #container { width: calc(100% - 24px); padding-top: 4px; }
+  .naila-hero { min-height: 230px; padding: 23px; }
+  .naila-hero h1 { max-width: 260px; }
+  .naila-hero-art { right: -140px; opacity: .24; }
+  .naila-home-section .release-grid { grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 10px; }
+  .naila-sidebar { width: min(260px, 86vw); }
+}
+@media (prefers-reduced-motion: reduce) { .naila-home-section .release { transition: none; } .naila-home-section .release:hover { transform: none; } }

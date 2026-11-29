@@ -1,0 +1,48 @@
+{
+  "source_archive": "deemix-main(2).zip",
+  "source_archive_sha256": "b164c51992217f77562f59b814a82d039d3c672182bb802e8ca6a555020f8207",
+  "protected_identical_file_counts": {
+    "packages/deemix/": 47,
+    "packages/deezer-sdk/": 17,
+    "packages/cli/": 13,
+    "packages/webui/src/server/": 59,
+    "packages/gui/src/": 2
+  },
+  "modified_files": [
+    "packages/gui/build/64x64.png",
+    "packages/gui/build/icon.icns",
+    "packages/gui/build/icon.ico",
+    "packages/gui/build/icon.svg",
+    "packages/webui/index.html",
+    "packages/webui/src/client/components/TheContent.vue",
+    "packages/webui/src/client/components/TheSidebar.vue",
+    "packages/webui/src/client/components/downloads/TheDownloadBar.vue",
+    "packages/webui/src/client/lang/en.mjs",
+    "packages/webui/src/client/lang/fr.mjs",
+    "packages/webui/src/client/main.ts",
+    "packages/webui/src/client/plugins/i18n.ts",
+    "packages/webui/src/client/views/AboutView.vue",
+    "packages/webui/src/client/views/HomeView.vue",
+    "packages/webui/tailwind.config.mjs"
+  ],
+  "added_files": [
+    "LISEZ-MOI-NAILA.md",
+    "packages/webui/public/naila-icon.svg",
+    "packages/webui/src/client/assets/naila-icon.svg",
+    "packages/webui/src/client/styles/css/naila.css",
+    "VERIFICATION-NAILA.json"
+  ],
+  "removed_files": [],
+  "checks": [
+    "Protected directories: byte-for-byte equality",
+    "Existing Vue component script blocks: byte-for-byte equality",
+    "Original package manifests, lockfile, license and Electron configuration unchanged",
+    "Node syntax: fr.mjs, en.mjs, tailwind.config.mjs",
+    "PostCSS parse: naila.css"
+  ],
+  "not_tested": [
+    "Full Vue build",
+    "Electron packaging",
+    "Live account and server integration"
+  ]
+}
