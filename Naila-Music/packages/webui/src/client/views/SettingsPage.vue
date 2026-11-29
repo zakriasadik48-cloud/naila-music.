@@ -100,6 +100,22 @@ onUnmounted(() => {
 	socket.off("familyAccounts");
 });
 
+const spotifyConnectStatus = ref("");
+async function connectSpotify() {
+	try {
+		const verifier = Array.from(crypto.getRandomValues(new Uint8Array(48)), b => b.toString(16).padStart(2, "0")).join("");
+		const state = crypto.randomUUID();
+		const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+		const challenge = btoa(String.fromCharCode(...new Uint8Array(hash))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+		sessionStorage.setItem("naila_spotify_verifier", verifier);
+		sessionStorage.setItem("naila_spotify_state", state);
+		const params = new URLSearchParams({client_id: "a81111100b2b427ebeb1f23b27a1d879", response_type: "code", redirect_uri: "https://naila-music.onrender.com/spotify/callback", state, code_challenge_method: "S256", code_challenge: challenge, scope: "streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state"});
+		window.location.assign("https://accounts.spotify.com/authorize?" + params.toString());
+	} catch {
+		spotifyConnectStatus.value = "Impossible de préparer la connexion Spotify.";
+	}
+}
+
 function onTemplateVariableClick(templateName) {
 	copyToClipboard(templateName);
 	toast(`Copied ${templateName} to clipboard!`);
@@ -284,6 +300,12 @@ function canDownload(bitrate: number) {
 <template>
 	<div class="fixed-footer">
 		<h1 class="mb-8 text-5xl">{{ t("settings.title") }}</h1>
+		<section class="settings-group my-4">
+			<h3 class="settings-group__header">Spotify Premium</h3>
+			<p>Connexion en préparation : le lecteur intégral et le retour OAuth ne sont pas encore disponibles.</p>
+			<button class="btn btn-primary" disabled title="Retour OAuth en préparation" @click="connectSpotify">Connecter Spotify</button>
+			<p v-if="spotifyConnectStatus">{{ spotifyConnectStatus }}</p>
+		</section>
 
 		<div v-if="false" class="settings-group">
 			<h3 class="settings-group__header">
