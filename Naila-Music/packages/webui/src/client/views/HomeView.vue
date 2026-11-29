@@ -13,6 +13,7 @@ const { t } = useI18n();
 
 const playlists = ref([]);
 const albums = ref([]);
+const genres = ["Rap", "R&B", "Pop", "Raï", "Chaâbi", "Musique orientale", "Rock", "Jazz", "Afro", "Électro", "Classique", "Reggae"];
 
 const isLoggedIn = computed(() => loginStore.isLoggedIn);
 
@@ -53,6 +54,20 @@ onMounted(async () => {
 				<div class="naila-record"><div class="naila-record-center"><img src="@/assets/naila-icon.svg?url" alt="" /></div></div>
 			</div>
 		</header>
+		<section class="naila-home-section mt-6">
+			<h2 class="mb-4 text-3xl">Explorer</h2>
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Charts' }">Top titres</router-link>
+				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-albums">Albums populaires</a>
+				<a class="rounded-xl bg-purple-900 p-4 font-semibold" href="#naila-playlists">Playlists</a>
+				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Favorites' }">Favoris</router-link>
+				<router-link class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Search' }">Recherche</router-link>
+			</div>
+			<h2 class="mb-4 mt-8 text-3xl">Genres musicaux</h2>
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+				<router-link v-for="genre in genres" :key="genre" class="rounded-xl bg-purple-900 p-4 font-semibold" :to="{ name: 'Search', query: { term: genre } }">{{ genre }}</router-link>
+			</div>
+		</section>
 
 		<section
 			v-if="!isLoggedIn"
@@ -79,6 +94,7 @@ onMounted(async () => {
 		</section>
 
 		<section
+			id="naila-playlists"
 			v-if="playlists.length"
 			class="naila-home-section"
 		>
@@ -122,6 +138,7 @@ onMounted(async () => {
 		</section>
 
 		<section
+			id="naila-albums"
 			v-if="albums.length"
 			class="naila-home-section"
 		>
