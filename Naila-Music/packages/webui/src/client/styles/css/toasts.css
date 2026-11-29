@@ -26,3 +26,9 @@
 .toastify .circle-loader {
 	border-bottom-color: var(--toast-secondary);
 }
+
+@media (max-width: 767px) {
+ .toastify { max-width: calc(100vw - 24px) !important; box-sizing: border-box; font-size: 14px; padding: 10px 12px; }
+ .toastify toast { display: flex; align-items: center; gap: 8px; }
+ .toastify .toast-message { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
+}
