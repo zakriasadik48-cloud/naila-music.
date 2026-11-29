@@ -144,8 +144,8 @@ watch(id, (newId) => {
 								<img :src="track.album.cover_small" class="coverart rounded" />
 							</span>
 						</td>
-						<td class="table__cell--large">
-							<button v-if="track.preview" :data-preview="track.preview" class="btn btn-primary mb-2" @click="playPausePreview"><i class="material-icons">play_arrow</i> Écouter l’extrait</button>
+						<td class="table__cell--large chart-title">
+							
 							
 							
 							{{
@@ -208,16 +208,18 @@ watch(id, (newId) => {
 
 <style scoped>
 @media (max-width: 767px) {
- h1 { font-size: 1.8rem; line-height: 1.2; margin-bottom: 1rem; }
- .table--charts { display: block; width: 100%; }
- .table--charts tbody { display: block; }
- .table--charts tr { display: grid; grid-template-columns: 24px 48px minmax(0,1fr) 32px; align-items: center; gap: 6px; padding: 8px 0; }
- .table--charts td { min-width: 0; width: auto; padding: 3px; overflow-wrap: anywhere; }
- .table--charts td:nth-child(3) { grid-column: 3; grid-row: 1; }
- .table--charts td:nth-child(4) { grid-column: 3; grid-row: 2; text-align: left; font-size: .85rem; }
+ h1 { font-size: 1.65rem; line-height: 1.2; margin-bottom: 1rem; }
+ .table--charts, .table--charts tbody { display: block; width: 100%; }
+ .table--charts tr { display: grid !important; grid-template-columns: 22px 48px minmax(0,1fr) 32px; grid-template-rows: auto auto; align-items: center; gap: 2px 8px; padding: 12px 4px; height: auto !important; }
+ .table--charts td { display: block; position: static !important; min-width: 0; width: auto !important; height: auto !important; padding: 0 !important; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+ .table--charts td:nth-child(1) { grid-column: 1; grid-row: 1 / 3; }
+ .table--charts td:nth-child(2) { grid-column: 2; grid-row: 1 / 3; }
+ .table--charts td:nth-child(3) { grid-column: 3; grid-row: 1; font-size: .95rem; font-weight: 600; }
+ .table--charts td:nth-child(4) { grid-column: 3; grid-row: 2; text-align: left; font-size: .8rem; opacity: .8; }
  .table--charts td:nth-child(5), .table--charts td:nth-child(6) { display: none; }
- .table--charts td:last-child { grid-column: 4; grid-row: 1; }
- .table--charts td:nth-child(2) img { width: 44px; }
+ .table--charts td:last-child { grid-column: 4; grid-row: 1 / 3; text-align: center; }
+ .table--charts td:nth-child(2) img { width: 48px; height: 48px; object-fit: cover; }
+ .table--charts :deep(.preview_controls) { opacity: 1 !important; }
  .flex.gap-x-1 { flex-wrap: wrap; gap: 6px; }
 }
 </style>
