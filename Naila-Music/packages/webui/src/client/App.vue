@@ -184,4 +184,10 @@ onMounted(() => {
  #content table th:last-child, #content table td:last-child { width: 36px !important; padding-right: 8px !important; box-sizing: border-box; text-align: center; }
  #content table input[type="checkbox"] { flex-shrink: 0; margin: 0; max-width: 20px; }
 }
+@media (max-width: 767px) {
+ .release-grid { width:100% !important; max-width:100% !important; min-width:0 !important; box-sizing:border-box; grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:8px !important; }
+ .release-grid > *, .release-grid .release, .release-grid .release > * { min-width:0 !important; max-width:100% !important; box-sizing:border-box; }
+ .release-grid .release { width:100% !important; }
+ .release-grid img { width:100% !important; max-width:100% !important; object-fit:cover; }
+}
 </style>
