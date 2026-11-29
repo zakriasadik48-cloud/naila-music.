@@ -188,9 +188,6 @@ export class Deezer {
 				.post("https://media.deezer.com/v1/get_url", {
 					headers: this.httpHeaders,
 					cookieJar: this.cookieJar,
-					https: {
-						rejectUnauthorized: false,
-					},
 					json: {
 						license_token: this.currentUser.license_token,
 						media: [
