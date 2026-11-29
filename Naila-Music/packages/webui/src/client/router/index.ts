@@ -21,6 +21,7 @@ const Artist = () => import("@/views/ArtistView.vue");
 const LinkAnalyzer = () => import("@/views/LinkAnalyzer.vue");
 
 const routes: RouteRecordRaw[] = [
+	{ path: "/spotify/callback", redirect: to => ({ name: "Settings", query: { ...to.query, spotifyCallback: "1" } }) },
 	{
 		path: "/",
 		name: "Home",
