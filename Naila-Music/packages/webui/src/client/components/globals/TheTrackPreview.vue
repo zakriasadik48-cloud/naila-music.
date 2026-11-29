@@ -4,6 +4,10 @@
 		ref="preview"
 		
 		@timeupdate="onTimeUpdate"
+		@ended="resetPlayback"
+		@error="resetPlayback"
+		playsinline
+		preload="none"
 	/>
 </template>
 
@@ -22,6 +26,12 @@ const appInfoStore = useAppInfoStore(pinia);
 const previewVolume = computed(() => appInfoStore.previewVolume);
 
 
+
+const resetPlayback = () => {
+	previewStopped.value = true;
+	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
+	document.querySelectorAll(".preview_controls, .preview_playlist_controls").forEach(el => { el.textContent = "play_arrow"; });
+};
 
 const onTimeUpdate = async () => {
 	if (!preview.value?.duration || isNaN(preview.value.duration)) return;
@@ -45,7 +55,7 @@ const onTimeUpdate = async () => {
 			control.classList.add("opacity-0");
 		});
 
-	document.querySelectorAll("*").forEach((el) => {
+	document.querySelectorAll("[playing]").forEach((el) => {
 		el.removeAttribute("playing");
 	});
 
@@ -72,7 +82,7 @@ const playPausePreview = async (e: MouseEvent) => {
 
 	if (targetElement.hasAttribute("playing")) {
 		if (preview.value?.paused) {
-			await preview.value.play().catch(() => { if (icon) icon.innerText = "play_arrow"; });
+			try { await preview.value.play(); } catch { resetPlayback(); return; }
 			previewStopped.value = false;
 
 			if (icon) icon.innerText = "pause";
@@ -116,7 +126,7 @@ const playPausePreview = async (e: MouseEvent) => {
 		preview.value.pause();
 		preview.value.src = url;
 		preview.value.volume = previewVolume.value / 100;
-		try { await preview.value.play(); } catch { targetElement.removeAttribute("playing"); if (icon) icon.innerText = "play_arrow"; }
+		try { await preview.value.play(); } catch { resetPlayback(); if (icon) icon.innerText = "play_arrow"; }
 
 	}
 };
