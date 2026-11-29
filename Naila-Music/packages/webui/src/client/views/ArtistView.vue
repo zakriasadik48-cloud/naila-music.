@@ -5,7 +5,7 @@ import { formatArtistData, getArtistData } from "@/data/artist";
 import { checkNewRelease } from "@/utils/dates";
 import { sendAddToQueue } from "@/utils/downloads";
 import { orderBy } from "lodash-es";
-import { computed, reactive, ref, unref } from "vue";
+import { computed, reactive, ref, unref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 
@@ -58,6 +58,7 @@ const headerStyle = computed(() => ({
 
 const artistID = computed(() => router.currentRoute.value.params.id);
 const hasDataLoaded = ref(false);
+const loadError = ref(false);
 
 function sortBy(key?: string) {
 	if (key === state.sortKey) {
@@ -68,21 +69,25 @@ function sortBy(key?: string) {
 	}
 }
 
-getArtistData(unref(artistID.value.toString()))
-	.then((artistData) => {
+watch(artistID, async (id, _, onCleanup) => {
+	let active = true;
+	onCleanup(() => { active = false; });
+	hasDataLoaded.value = false;
+	loadError.value = false;
+	Object.assign(state, { artistName: "", artistPicture: "", artistReleases: {}, currentTab: "" });
+	if (!id) return;
+	try {
+		const data = await getArtistData(String(id));
+		if (!active) return;
+		const { artistName, artistPictureXL, artistReleases } = formatArtistData(data);
+		if (!artistName) throw new Error("Artist unavailable");
+		Object.assign(state, { artistName, artistPicture: artistPictureXL || "", artistReleases: artistReleases || {}, currentTab: Object.keys(artistReleases || {})[0] || "" });
 		hasDataLoaded.value = true;
-
-		const { artistName, artistPictureXL, artistReleases } =
-			formatArtistData(artistData);
-
-		Object.assign(state, {
-			artistName,
-			artistPicture: artistPictureXL,
-			artistReleases,
-			currentTab: artistReleases ? Object.keys(artistReleases)[0] : 0,
-		});
-	})
-	.catch((err) => console.error(err));
+	} catch (err) {
+		if (active) loadError.value = true;
+		console.error(err);
+	}
+}, { immediate: true });
 
 const sortedData = computed(() => {
 	if (!unref(hasDataLoaded)) {
@@ -117,7 +122,9 @@ const sortedData = computed(() => {
 			</div>
 		</header>
 
-		<BaseTabs>
+		<p v-if="loadError" class="p-4">Impossible de charger cet artiste. Réessayez dans quelques instants.</p>
+		<p v-else-if="!hasDataLoaded" class="p-4">Chargement de l’artiste…</p>
+		<BaseTabs v-if="hasDataLoaded">
 			<BaseTab
 				v-for="(item, name) in state.artistReleases"
 				:key="name"
@@ -128,7 +135,7 @@ const sortedData = computed(() => {
 			</BaseTab>
 		</BaseTabs>
 
-		<table class="table">
+		<table v-if="hasDataLoaded" class="table">
 			<thead>
 				<tr>
 					<th
@@ -214,7 +221,7 @@ const sortedData = computed(() => {
 				</tr>
 			</tbody>
 		</table>
-		<footer class="bg-background-main">
+		<footer v-if="hasDataLoaded && state.currentTab" class="bg-background-main">
 			<div style="flex-grow: 1">
 				<button
 					:data-link="downloadLink + '/discography'"
