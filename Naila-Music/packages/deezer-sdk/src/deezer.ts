@@ -45,15 +45,11 @@ export class Deezer {
 			return (this.loggedIn = false);
 		}
 
-		if (userData.USER.USER_ID === 0) return (this.loggedIn = false);
 
 		const login = await got
 			.post("https://www.deezer.com/ajax/action.php", {
 				headers: this.httpHeaders,
 				cookieJar: this.cookieJar,
-				https: {
-					rejectUnauthorized: false,
-				},
 				form: {
 					type: "login",
 					mail: email,
@@ -70,6 +66,7 @@ export class Deezer {
 			return false;
 		}
 		userData = await this.gw.get_user_data();
+		if (!userData?.USER?.USER_ID) return (this.loggedIn = false);
 		await this._postLogin(userData);
 		this.changeAccount(child);
 		this.loggedIn = true;
