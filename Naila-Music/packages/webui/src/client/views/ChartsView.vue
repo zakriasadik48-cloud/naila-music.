@@ -145,6 +145,9 @@ watch(id, (newId) => {
 							</span>
 						</td>
 						<td class="table__cell--large">
+							<button v-if="track.preview" :data-preview="track.preview" class="btn btn-primary mb-2" @click="playPausePreview"><i class="material-icons">play_arrow</i> Écouter l’extrait</button>
+							<a :href="`https://www.deezer.com/track/${track.id}`" target="_blank" rel="noopener noreferrer" class="block mb-2">Écouter sur Deezer</a>
+							
 							{{
 								track.title +
 								(track.title_version &&
