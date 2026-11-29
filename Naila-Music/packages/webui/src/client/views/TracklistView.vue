@@ -410,8 +410,8 @@ onUnmounted(() => {
 }
 .compact-header-cover { display: none; }
 @media (max-width: 767px) {
-  .compact-tracklist-header { background-image: none !important; height: auto !important; min-height: 100px !important; max-height: none !important; flex-direction: row !important; align-items: center; justify-content: flex-start !important; gap: 12px; }
-  .compact-header-cover { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; flex: 0 0 76px; }
+  .compact-tracklist-header { background-image: none !important; height: auto !important; min-height: 128px !important; max-height: none !important; flex-direction: row !important; align-items: center; justify-content: flex-start !important; gap: 12px; }
+  .compact-header-cover { display: block; width: 104px; height: 104px; object-fit: cover; border-radius: 8px; flex: 0 0 104px; }
   .compact-header-info { min-width: 0; flex: 1; }
   .compact-tracklist-header h1 { font-size: 19px !important; }
   .compact-tracklist-header h2 { font-size: 12px !important; }
