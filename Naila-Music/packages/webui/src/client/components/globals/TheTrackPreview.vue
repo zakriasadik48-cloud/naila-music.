@@ -15,7 +15,6 @@
 </template>
 
 <script setup lang="ts">
-import router from "@/router";
 import { pinia } from "@/stores";
 import { useAppInfoStore } from "@/stores/appInfo";
 import { emitter } from "@/utils/emitter";
@@ -146,24 +145,6 @@ const playPausePreview = async (e: MouseEvent) => {
 	}
 };
 
-const stopStackedTabsPreview = async () => {
-	const controls = Array.prototype.slice.call(
-		document.querySelectorAll(".preview_playlist_controls[playing]")
-	);
-
-	if (controls.length === 0 || !preview.value) return;
-
-	await adjustVolume(preview.value, 0, { duration: 250 });
-	preview.value.pause();
-
-	previewStopped.value = true;
-
-	controls.forEach((control) => {
-		control.removeAttribute("playing");
-		control.innerText = "play_arrow";
-	});
-};
-
 const previewMouseEnter = (e: MouseEvent) => {
 	if (!e) return;
 
@@ -195,10 +176,6 @@ onMounted(() => {
 			navigator.mediaSession.setActionHandler("pause", () => { preview.value?.pause(); });
 		} catch { /* Unsupported browser controls */ }
 	}
-	router.beforeEach((_, __, next) => {
-		stopStackedTabsPreview();
-		next();
-	});
 
 	emitter.on("trackPreview:playPausePreview", playPausePreview);
 	emitter.on("trackPreview:previewMouseEnter", previewMouseEnter);
