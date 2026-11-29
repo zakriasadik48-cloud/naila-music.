@@ -118,8 +118,8 @@ export const toast = function (
 				}
 			},
 			offset: {
-				x: localStorage.getItem("slimSidebar") === "true" ? "3rem" : "14rem",
-				y: undefined,
+				x: window.innerWidth < 768 ? "12px" : localStorage.getItem("slimSidebar") === "true" ? "3rem" : "14rem",
+				y: window.innerWidth < 768 ? "100px" : undefined,
 			},
 		});
 
