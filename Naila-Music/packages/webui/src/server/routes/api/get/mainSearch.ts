@@ -112,7 +112,7 @@ const handler: ApiHandler["handler"] = async (req, res) => {
 		results.ERROR = e.message;
 	}
 	const order: string[] = [];
-	results.ORDER.forEach((element: string) => {
+	(Array.isArray(results.ORDER) ? results.ORDER : emptyResult.ORDER).forEach((element: string) => {
 		if (
 			["TOP_RESULT", "TRACK", "ALBUM", "ARTIST", "PLAYLIST"].includes(element)
 		)
