@@ -106,7 +106,8 @@ const sortedData = computed(() => {
 
 <template>
 	<div class="fixed-footer image-header relative">
-		<header class="flex items-center" :style="headerStyle">
+		<header class="flex items-center compact-artist-header" :style="headerStyle">
+			<img v-if="state.artistPicture" :src="state.artistPicture" alt="" class="compact-artist-cover" />
 			<h1 class="m-0">{{ state.artistName }}</h1>
 
 			<div
@@ -249,3 +250,13 @@ const sortedData = computed(() => {
 		</footer>
 	</div>
 </template>
+
+<style scoped>
+.compact-artist-cover { display: none; }
+@media (max-width: 767px) {
+ .compact-artist-header { background-image: none !important; padding: 12px !important; min-height: 100px; gap: 12px; }
+ .compact-artist-cover { display: block; width: 76px; height: 76px; object-fit: cover; border-radius: 8px; flex: 0 0 76px; }
+ .compact-artist-header h1 { font-size: 19px !important; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+ .compact-artist-header [aria-label="download"] { display: none !important; }
+}
+</style>
