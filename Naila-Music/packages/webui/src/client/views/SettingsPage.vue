@@ -13,6 +13,7 @@ import { toast } from "@/utils/toasts";
 import { copyToClipboard } from "@/utils/utils";
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRoute, useRouter } from "vue-router";
 
 const loginStore = useLoginStore(pinia);
 const appInfoStore = useAppInfoStore(pinia);
@@ -101,6 +102,43 @@ onUnmounted(() => {
 });
 
 const spotifyConnectStatus = ref("");
+const spotifyConnected = ref(false);
+const spotifyRoute = useRoute();
+const spotifyRouter = useRouter();
+let spotifyAccessToken = "";
+onMounted(async () => {
+	if (spotifyRoute.query.spotifyCallback !== "1") return;
+	const code = spotifyRoute.query.code;
+	const state = spotifyRoute.query.state;
+	const expected = sessionStorage.getItem("naila_spotify_state");
+	const verifier = sessionStorage.getItem("naila_spotify_verifier");
+	sessionStorage.removeItem("naila_spotify_state");
+	sessionStorage.removeItem("naila_spotify_verifier");
+	await spotifyRouter.replace({ name: "Settings" });
+	if (typeof code !== "string" || !expected || state !== expected || !verifier) {
+		spotifyConnectStatus.value = "Connexion annulée ou session expirée. Réessaie.";
+		return;
+	}
+	try {
+		const response = await fetch("https://accounts.spotify.com/api/token", {
+			method: "POST",
+			headers: {"Content-Type": "application/x-www-form-urlencoded"},
+			body: new URLSearchParams({client_id:"a81111100b2b427ebeb1f23b27a1d879",grant_type:"authorization_code",code,redirect_uri:"https://naila-music.onrender.com/spotify/callback",code_verifier:verifier})
+		});
+		const data = await response.json();
+		if (!response.ok || typeof data.access_token !== "string") throw new Error("OAuth");
+		spotifyAccessToken = data.access_token;
+		const profile = await fetch("https://api.spotify.com/v1/me", {headers:{Authorization:"Bearer "+spotifyAccessToken}});
+		if (!profile.ok) throw new Error("Profile");
+		spotifyConnected.value = true;
+		spotifyConnectStatus.value = "Compte Spotify connecté pour ce test. Lecture intégrale en préparation.";
+	} catch {
+		spotifyAccessToken = "";
+		spotifyConnectStatus.value = "Connexion Spotify impossible. Vérifie les autorisations de l'application.";
+	}
+});
+onUnmounted(() => { spotifyAccessToken = ""; });
+
 async function connectSpotify() {
 	try {
 		const verifier = Array.from(crypto.getRandomValues(new Uint8Array(48)), b => b.toString(16).padStart(2, "0")).join("");
@@ -302,8 +340,8 @@ function canDownload(bitrate: number) {
 		<h1 class="mb-8 text-5xl">{{ t("settings.title") }}</h1>
 		<section class="settings-group my-4">
 			<h3 class="settings-group__header">Spotify Premium</h3>
-			<p>Connexion en préparation : le lecteur intégral et le retour OAuth ne sont pas encore disponibles.</p>
-			<button class="btn btn-primary" disabled title="Retour OAuth en préparation" @click="connectSpotify">Connecter Spotify</button>
+			<p>Connexion officielle Spotify : test du compte avant activation du lecteur intégral.</p>
+			<button class="btn btn-primary"  :disabled="spotifyConnected" @click="connectSpotify">Connecter Spotify</button>
 			<p v-if="spotifyConnectStatus">{{ spotifyConnectStatus }}</p>
 		</section>
 
