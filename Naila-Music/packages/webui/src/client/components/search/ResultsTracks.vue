@@ -41,7 +41,7 @@ const playPausePreview = (e: MouseEvent) => {
 				<article v-for="track in viewInfo.data.slice(0, itemsToShow)" :key="track.trackLink" class="mobile-track">
 					<button class="mobile-cover" :data-preview="track.trackPreview" :disabled="!track.trackPreview" aria-label="Écouter" @click="playPausePreview($event)"><img :src="track.albumPicture" alt="" /><PreviewControls v-if="track.trackPreview" /></button>
 					<div class="mobile-info"><strong>{{ formatTitle(track) }}</strong><router-link :to="{ name: 'Artist', params: { id: track.artistID } }">{{ track.artistName }}</router-link><router-link :to="{ name: 'Album', params: { id: track.albumID } }">{{ track.albumTitle }}</router-link><small>{{ convertDuration(track.trackDuration) }}</small></div>
-					<button :data-link="track.trackLink" aria-label="Télécharger" @click.stop="$emit('add-to-queue', $event)"><i class="material-icons">get_app</i></button>
+					<button :data-link="track.trackLink" class="mobile-download" aria-label="Télécharger" @click.stop="$emit('add-to-queue', $event)"><i class="material-icons">get_app</i></button>
 				</article>
 			</div>
 			<table class="table--tracks table w-full">
@@ -153,6 +153,8 @@ const playPausePreview = (e: MouseEvent) => {
 .mobile-search-tracks { display: block; width: 100%; min-width: 0; }
 .mobile-track { display: grid; grid-template-columns: 56px minmax(0,1fr) 36px; gap: 12px; align-items: center; padding: 12px 8px; border-bottom: 1px solid rgba(160,140,200,.2); }
 .mobile-track button { background: transparent; border: 0; color: #bba4ff; padding: 0; }
+.mobile-track button.mobile-download { appearance: none; -webkit-appearance: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: #302544 !important; color: #bba4ff !important; border: 1px solid #66518d; box-shadow: none; }
+.mobile-download i { font-size: 21px; color: inherit; }
 .mobile-info a { color: #bba4ff; text-decoration: none; }
 .mobile-cover { position: relative; width: 56px; height: 56px; }
 .mobile-cover img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
