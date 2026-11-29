@@ -152,6 +152,9 @@ onMounted(() => {
 @media (max-width: 767px) {
  .naila-mobile-nav { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--secondary-background); padding: 8px 4px calc(8px + env(safe-area-inset-bottom, 0px)); justify-content: space-around; }
  .naila-mobile-nav a { display: flex; flex: 1; min-height: 48px; align-items: center; justify-content: center; flex-direction: column; font-size: 11px; gap: 3px; }
+ .naila-mobile-nav a { text-decoration: none; }
+ .naila-sidebar { overflow-y: auto; height: 100dvh; }
+ .naila-sidebar .naila-nav-item { flex-shrink: 0; }
  .naila-mobile-nav a.router-link-exact-active { color: #bba0ff; }
  .content-container { min-width: 0; }
  #content { min-width: 0; padding-bottom: 90px; }
