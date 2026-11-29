@@ -4,7 +4,7 @@ import { sendAddToQueue } from "@/utils/downloads";
 import { convertDuration } from "@/utils/utils";
 import { emitter } from "@/utils/emitter";
 import { useI18n } from "vue-i18n";
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 
 const { t } = useI18n();
 
@@ -35,7 +35,7 @@ function addToQueue(e) {
 	sendAddToQueue(e.currentTarget.dataset.link);
 }
 function toggleAll(e) {
-	body.value.forEach((item) => {
+	(body.value || []).forEach((item) => {
 		if (item.type === "track") {
 			item.selected = e.currentTarget.checked;
 		}
@@ -75,7 +75,7 @@ function showAlbum(data) {
 		"globals.listTabs.trackN",
 		numberOfTracks
 	)}`;
-	release_date.value = albumReleaseDate.substring(0, 10);
+	release_date.value = (albumReleaseDate || "").substring(0, 10);
 	image.value = cover_xl;
 
 	if (isEmpty(albumTracks)) {
@@ -101,7 +101,7 @@ function showPlaylist(data) {
 	link.value = `https://www.deezer.com/playlist/${playlistID}`;
 	title.value = playlistTitle;
 	image.value = playlistCover;
-	release_date.value = creation_date.substring(0, 10);
+	release_date.value = (creation_date || "").substring(0, 10);
 	metadata.value = `${t("globals.by", {
 		artist: creatorName,
 	})} • ${t("globals.listTabs.trackN", numberOfTracks)}`;
@@ -150,6 +150,11 @@ onMounted(() => {
 	emitter.on("showAlbum", showAlbum);
 	emitter.on("showPlaylist", showPlaylist);
 	emitter.on("showSpotifyPlaylist", showSpotifyPlaylist);
+});
+onUnmounted(() => {
+ emitter.off("showAlbum", showAlbum);
+ emitter.off("showPlaylist", showPlaylist);
+ emitter.off("showSpotifyPlaylist", showSpotifyPlaylist);
 });
 </script>
 
@@ -218,7 +223,7 @@ onMounted(() => {
 										:data-link-only="track.link"
 										:title="t('globals.play_hint')"
 										class="material-icons"
-										v-on="{ click: track.preview ? playPausePreview : false }"
+										@click.stop="track.preview && playPausePreview($event)"
 									>
 										play_arrow
 									</i>
@@ -288,7 +293,7 @@ onMounted(() => {
 							</td>
 							<td class="table__icon table__cell--center">
 								<input
-									v-model="track.selected"
+									v-model="track.selected" @click.stop
 									class="cursor-pointer"
 									type="checkbox"
 								/>
@@ -345,7 +350,7 @@ onMounted(() => {
 						<td>{{ convertDuration(Math.floor(track.duration_ms / 1000)) }}</td>
 						<td>
 							<input
-								v-model="track.selected"
+								v-model="track.selected" @click.stop
 								class="cursor-pointer"
 								type="checkbox"
 							/>
@@ -377,7 +382,7 @@ onMounted(() => {
 				}}
 			</button>
 			<button
-				:data-link="selectedLinks()"
+				:data-link="selectedLinks()" :disabled="!selectedLinks()"
 				class="btn btn-primary flex items-center"
 				@click.stop="addToQueue"
 			>
