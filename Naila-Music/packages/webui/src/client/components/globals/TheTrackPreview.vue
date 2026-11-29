@@ -1,16 +1,5 @@
 <template>
-	<audio
-		id="preview-track"
-		ref="preview"
-		
-		
-		@ended="resetPlayback"
-		@play="syncMediaState"
-		@pause="syncMediaState"
-		@error="showPlaybackError()"
-		playsinline
-		preload="none"
-	/>
+	<span hidden aria-hidden="true"></span>
 	<div v-if="playbackError" role="status" class="naila-playback-error">{{ playbackError }} <button type="button" aria-label="Fermer" @click="playbackError = ''">×</button></div>
 </template>
 
@@ -97,7 +86,7 @@ const playPausePreview = async (e: MouseEvent) => {
    } catch { /* Metadata must not prevent playback. */ }
   }
  }
- audio.volume = previewVolume.value / 100;
+ audio.volume = Math.max(0, Math.min(1, previewVolume.value / 100));
  try { await audio.play(); }
  catch { if (id === requestId) showPlaybackError(); }
  if (id === requestId) syncMediaState();
@@ -126,8 +115,20 @@ const previewMouseLeave = (e: MouseEvent) => {
 	}
 };
 
+const onAudioError = () => showPlaybackError();
+
 // Lifecycle hooks
 onMounted(() => {
+ const audio = document.createElement("audio");
+ audio.id = "preview-track";
+ audio.setAttribute("playsinline", "");
+ audio.preload = "none";
+ document.body.appendChild(audio);
+ preview.value = audio;
+ audio.addEventListener("ended", resetPlayback);
+ audio.addEventListener("play", syncMediaState);
+ audio.addEventListener("pause", syncMediaState);
+ audio.addEventListener("error", onAudioError);
  observer = new MutationObserver(syncControls);
  observer.observe(document.body, { childList: true, subtree: true });
 	if ("mediaSession" in navigator) {
@@ -144,6 +145,16 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
  observer?.disconnect();
+ const audio = preview.value;
+ if (audio) {
+  audio.removeEventListener("ended", resetPlayback);
+  audio.removeEventListener("play", syncMediaState);
+  audio.removeEventListener("pause", syncMediaState);
+  audio.removeEventListener("error", onAudioError);
+  audio.pause();
+  audio.remove();
+  preview.value = null;
+ }
 	if ("mediaSession" in navigator) {
 		try { navigator.mediaSession.setActionHandler("play", null); navigator.mediaSession.setActionHandler("pause", null); } catch { /* Unsupported browser controls */ }
 	}
