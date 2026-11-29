@@ -36,7 +36,7 @@ function deleteSearchBarContent(keyEvent: KeyboardEvent) {
 
 async function clickPerformSearch(ev: MouseEvent) {
 	ev.preventDefault();
-	const term = searchbar.value.value;
+	const term = searchbar.value.value.trim();
 	const isEmptySearch = term === "";
 	if (isEmptySearch) return;
 
@@ -53,7 +53,7 @@ async function rightClickPerformSearch(ev: MouseEvent) {
 }
 
 async function keyPerformSearch(keyEvent: KeyboardEvent) {
-	const isEnterPressed = keyEvent.keyCode === 13;
+	const isEnterPressed = keyEvent.key === "Enter" || keyEvent.keyCode === 13;
 	if (!isEnterPressed) return;
 
 	const term = searchbar.value.value;
@@ -134,7 +134,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<header id="search" aria-label="searchbar" :class="{ showSearchButton }">
+	<header id="search" aria-label="searchbar" :class="{ showSearchButton: true }">
 		<div v-show="!showSearchButton" class="search__icon hidden md:block">
 			<i class="material-icons">search</i>
 		</div>
@@ -145,16 +145,17 @@ onUnmounted(() => {
 			class="w-full"
 			autocomplete="off"
 			type="search"
+			enterkeyhint="search"
 			name="searchbar"
 			value=""
 			:placeholder="t('searchbar')"
 			autofocus
-			@keyup="keyPerformSearch($event)"
+			@keydown.enter.prevent="keyPerformSearch($event)"
 		/>
 
 		<a
-			v-show="showSearchButton"
 			href="#"
+			aria-label="Lancer la recherche"
 			class="searchButton"
 			@contextmenu="rightClickPerformSearch"
 			@click="clickPerformSearch"
