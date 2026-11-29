@@ -4,6 +4,10 @@ import type { RequestHandler } from "express";
 
 // Render terminates HTTPS before forwarding traffic to this process.
 export function privateAccess() {
+	if (process.env.NAILA_PRIVATE === "0") {
+		const protect: RequestHandler = (_req, _res, next) => next();
+		return { protect, allowSocket: (req: IncomingMessage) => !req.headers.origin || req.headers.origin === `https://${req.headers.host}` };
+	}
 	const username = process.env.NAILA_HTTP_USER;
 	const password = process.env.NAILA_HTTP_PASSWORD;
 	if (!username || username.includes(":") || !password) {
