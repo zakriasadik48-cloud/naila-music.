@@ -59,6 +59,9 @@ onMounted(() => {
 				</div>
 				<DeezerWarning />
 				<TheContent />
+				<nav class="naila-mobile-nav" aria-label="Navigation principale">
+					<router-link v-for="item in [{name:'Home',icon:'home',label:'Accueil'},{name:'Search',icon:'search',label:'Recherche'},{name:'Charts',icon:'trending_up',label:'Tendances'},{name:'Favorites',icon:'favorite',label:'Favoris'}]" :key="item.name" :to="{ name: item.name }"><i class="material-icons" aria-hidden="true">{{ item.icon }}</i><span>{{ item.label }}</span></router-link>
+				</nav>
 			</div>
 
 			<TheDownloadBar />
@@ -144,5 +147,17 @@ onMounted(() => {
 	.mobile-header #search {
 		margin: 10px 10px 20px 10px;
 	}
+}
+.naila-mobile-nav { display: none; }
+@media (max-width: 767px) {
+ .naila-mobile-nav { display: flex; position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; background: var(--secondary-background); padding: 8px 4px calc(8px + env(safe-area-inset-bottom, 0px)); justify-content: space-around; }
+ .naila-mobile-nav a { display: flex; flex: 1; min-height: 48px; align-items: center; justify-content: center; flex-direction: column; font-size: 11px; gap: 3px; }
+ .naila-mobile-nav a.router-link-exact-active { color: #bba0ff; }
+ .content-container { min-width: 0; }
+ #content { min-width: 0; padding-bottom: 90px; }
+ .release-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .release { max-width: 100%; min-width: 0; }
+ .table { display: block; max-width: 100%; overflow-x: auto; }
+ input { font-size: 16px; }
 }
 </style>
