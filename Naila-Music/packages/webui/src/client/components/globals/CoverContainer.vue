@@ -73,4 +73,8 @@ defineProps<Props>();
 	opacity: 1;
 	border: 0;
 }
+@media (max-width: 767px) {
+ .cover-container { width: 100%; max-width: 156px; min-width: 0; height: auto; aspect-ratio: 1 / 1; margin: 0 auto 8px; }
+ .cover-container .coverart { width: 100%; height: 100%; object-fit: cover; }
+}
 </style>
