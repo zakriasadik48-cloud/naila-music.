@@ -80,29 +80,7 @@ onUnmounted(() => {
 			</div>
 		</section>
 
-		<section
-			v-if="!isLoggedIn"
-			ref="notLogged"
-			class="naila-account-card"
-		>
-			<h2 class="naila-account-title">{{ t("naila.account") }}</h2>
-			<p id="home_not_logged_text" class="mb-4">{{ t("home.needTologin") }}</p>
-			<router-link
-				v-slot="{ navigate }"
-				custom
-				name="button"
-				:to="{ name: 'Settings' }"
-			>
-				<button
-					role="link"
-					class="btn btn-primary"
-					@click="navigate"
-					@keypress.enter="() => navigate()"
-				>
-					{{ t("home.openSettings") }}
-				</button>
-			</router-link>
-		</section>
+		
 
 		<section
 			id="naila-playlists"
