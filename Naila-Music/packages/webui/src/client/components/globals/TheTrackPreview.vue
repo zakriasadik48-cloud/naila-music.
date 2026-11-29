@@ -11,6 +11,7 @@
 		playsinline
 		preload="none"
 	/>
+	<div v-if="activePreview && !playbackError" class="naila-mini-player"><i class="material-icons" aria-hidden="true">music_note</i><span>Extrait musical</span><button type="button" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="toggleMini"><i class="material-icons">{{ isPlaying ? "pause" : "play_arrow" }}</i></button><button type="button" aria-label="Fermer le lecteur" @click="closeMini">×</button></div>
 	<div v-if="playbackError" role="status" class="naila-playback-error">{{ playbackError }} <button type="button" aria-label="Fermer" @click="playbackError = ''">×</button></div>
 </template>
 
@@ -25,6 +26,10 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 const preview = ref<HTMLAudioElement | null>(null);
 const previewStopped = ref(false);
 const playbackError = ref("");
+const activePreview = ref(false);
+const isPlaying = ref(false);
+const toggleMini = async () => { if (!preview.value) return; if (preview.value.paused) { preview.value.volume = previewVolume.value / 100; try { await preview.value.play(); } catch { showPlaybackError(); } } else preview.value.pause(); };
+const closeMini = () => { preview.value?.pause(); activePreview.value = false; resetPlayback(); };
 
 const appInfoStore = useAppInfoStore(pinia);
 const previewVolume = computed(() => appInfoStore.previewVolume);
@@ -32,10 +37,14 @@ const previewVolume = computed(() => appInfoStore.previewVolume);
 
 
 const syncMediaState = () => {
+ isPlaying.value = !!preview.value && !preview.value.paused;
+ if (isPlaying.value) activePreview.value = true;
 	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = preview.value?.paused ? "paused" : "playing";
 };
 
 const resetPlayback = () => {
+ isPlaying.value = false;
+ activePreview.value = false;
 	if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none";
 	previewStopped.value = true;
 	document.querySelectorAll("[playing]").forEach(el => el.removeAttribute("playing"));
@@ -218,4 +227,9 @@ onBeforeUnmount(() => {
 <style scoped>
 .naila-playback-error { position: fixed; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); left: 12px; right: 12px; z-index: 45; background: #302544; color: #fff; padding: 12px; border-radius: 12px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .naila-playback-error button { color: inherit; background: transparent; border: 0; font-size: 24px; }
+</style>
+
+<style scoped>
+.naila-mini-player { display:none; }
+@media(max-width:767px){ .naila-mini-player { display:flex; position:fixed; bottom:calc(65px + env(safe-area-inset-bottom, 0px)); left:8px; right:8px; z-index:30; align-items:center; gap:10px; padding:8px 12px; background:#302544; color:#fff; border-radius:12px; font-size:13px; } .naila-mini-player span { flex:1; } .naila-mini-player button { background:transparent; color:#bba4ff; border:0; min-width:36px; min-height:36px; font-size:22px; } }
 </style>
