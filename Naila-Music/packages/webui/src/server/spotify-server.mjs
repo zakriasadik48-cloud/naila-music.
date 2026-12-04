@@ -1,5 +1,5 @@
 import express from "express";
-import { timingSafeEqual, createHash, createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
+import { timingSafeEqual, createHash, createHmac, createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:crypto";
 import { resolve } from "node:path";
 const app=express();
 app.disable("x-powered-by");
@@ -8,14 +8,29 @@ const password=process.env.NAILA_HTTP_PASSWORD;
 if(!user || !password) throw Error("Private access credentials required");
 const digest=s=>createHash("sha256").update(s).digest();
 const expected=digest("Basic "+Buffer.from(user+":"+password).toString("base64"));
+const privateCookie = "__Host-naila-access";
+const privateDuration = 30 * 24 * 60 * 60 * 1000;
+const privateKey = scryptSync(password, "naila-private-access-v1:" + user, 32);
+const signAccess = (expiry) => createHmac("sha256", privateKey).update(expiry).digest("base64url");
+function hasPrivateSession(req) {
+ const cookie = (req.headers.cookie ?? "").split(/;\s*/).find(value => value.startsWith(privateCookie + "="));
+ const [expiry, signature] = cookie?.slice(privateCookie.length + 1).split(".") ?? [];
+ return Boolean(expiry && signature && Number(expiry) > Date.now() &&
+  timingSafeEqual(digest(signature), digest(signAccess(expiry))));
+}
 app.get("/healthz",(_,res)=>res.status(204).end());
 app.use((req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  res.set("Referrer-Policy","no-referrer");
  res.set("X-Content-Type-Options","nosniff");
+ if (hasPrivateSession(req)) return next();
  if(!timingSafeEqual(digest(req.headers.authorization||""),expected)){
  res.set("WWW-Authenticate",'Basic realm="Naila Music"');return res.status(401).end();
  }
+ const expiry = String(Date.now() + privateDuration);
+ res.cookie(privateCookie, expiry + "." + signAccess(expiry), {
+  path: "/", secure: true, httpOnly: true, sameSite: "lax", maxAge: privateDuration,
+ });
  next();
 });
 const appOrigin = "https://naila-music.onrender.com";
