@@ -197,7 +197,7 @@ async function api(path:string, options:RequestInit={}) {
 function initializePlayer() {
  if(disposed || player) return;
  player=new sdkWindow.Spotify.Player({name:"Naila Music",getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
- player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur Spotify prêt.";});
+ player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
  player.addListener("not_ready",()=>{ready.value=false;device="";});
  player.addListener("player_state_changed", (state:any) => {
   current.value = state?.track_window?.current_track ?? null;
@@ -253,7 +253,7 @@ async function toggle(){try{await player.activateElement();await player.togglePl
 async function openPlayer() {
  await api("me");
  connected.value = true;
- status.value = "Compte connecté. Initialisation du lecteur…";
+ status.value = "Préparation du lecteur…";
  if (sdkWindow.Spotify) return initializePlayer();
  sdkWindow.onSpotifyWebPlaybackSDKReady = initializePlayer;
  const script = document.createElement("script");
@@ -312,8 +312,12 @@ onUnmounted(() => {
 });
 </script>
 <template>
-<main class="spotify-shell">
-<header class="brand"><span class="eyebrow">TON UNIVERS MUSICAL</span><h1>Naila Music</h1><p>Tes musiques, tes émotions, ton univers</p></header><p role="status">{{status}}</p>
+<main class="naila-shell">
+<header class="brand">
+  <img src="/naila-icon.svg" width="48" height="48" alt="">
+  <h1>Naila Music</h1>
+</header>
+<p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
 <button v-if="!connected" :disabled="connecting" @click="authorize">Connecter Spotify</button>
 <template v-else>
 <div v-show="view === 'explorer'">
@@ -330,12 +334,17 @@ onUnmounted(() => {
   </details>
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
-  <h2 id="result-title">{{ searchLabel }}</h2>
+  <div class="result-heading">
+    <h2 id="result-title">{{ searchLabel }}</h2>
+    <a v-if="tracks.length" class="source" href="https://open.spotify.com/" aria-label="Source du catalogue : Spotify">
+      <img src="https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png" width="24" height="24" alt="">
+    </a>
+  </div>
   <div v-if="selectedCategory?.artists" class="artist-options" aria-label="Artistes de la sélection">
     <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
       :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
   </div>
-  <p v-if="activeType === 'playlist'">Playlists à ouvrir dans Spotify</p>
+  <p v-if="activeType === 'playlist'">Playlists</p>
   <p v-if="searchError" role="alert">{{ searchError }}</p>
   <p v-else-if="searching" role="status">Recherche en cours…</p>
   <p v-else-if="!tracks.length">{{ activeType === "playlist" ? "Aucune playlist trouvée." : "Aucun morceau trouvé." }}</p>
@@ -356,10 +365,23 @@ onUnmounted(() => {
 <section v-show="view === 'lecteur'" class="now-playing">
   <h2>Lecteur</h2>
   <template v-if="current">
-    <img v-if="cover" :src="cover" alt="">
-    <a :href="'https://open.spotify.com/track/' + current.id">{{ current.name }}</a>
-    <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
-    <button :disabled="!ready" @click="toggle">{{ paused ? "Reprendre" : "Mettre en pause" }}</button>
+    <div class="record-sleeve">
+      <img v-if="cover" class="album-artwork" :src="cover" alt="">
+      <img v-else class="cover-fallback" src="/naila-icon.svg" width="96" height="96" alt="">
+    </div>
+    <div class="record-info">
+      <div>
+        <h3>{{ current.name }}</h3>
+        <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      </div>
+      <a class="source" :href="'https://open.spotify.com/track/' + current.id" aria-label="Source du morceau : Spotify">
+        <img src="https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png" width="24" height="24" alt="">
+      </a>
+    </div>
+    <button class="play-control" :disabled="!ready" @click="toggle">
+      <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
+      {{ paused ? "Reprendre" : "Mettre en pause" }}
+    </button>
   </template>
   <p v-else>Choisis un morceau dans Explorer.</p>
 </section>
@@ -368,21 +390,23 @@ onUnmounted(() => {
   <button :aria-pressed="view === 'lecteur'" @click="view = 'lecteur'">Lecteur</button>
 </nav>
 </template>
-<footer class="provider"><button v-if="connected" type="button" @click="forgetSpotify">Déconnecter Spotify</button> <a href="https://www.spotify.com/">Musique fournie par Spotify</a></footer>
+<footer v-if="connected" class="account">
+  <details>
+    <summary>Compte</summary>
+    <button type="button" @click="forgetSpotify">Se déconnecter</button>
+  </details>
+</footer>
 </main>
 </template>
 <style scoped>
-.spotify-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.spotify-shell h1{font-size:2rem;font-weight:bold}.spotify-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.spotify-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
-.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.spotify-shell button:focus-visible,.spotify-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.spotify-shell button:disabled{opacity:.5}.track a{color:inherit;text-decoration:underline}
-.provider{margin-top:32px;font-size:.85rem;color:#c5b5dc}.provider a{color:inherit;text-decoration:underline}
+.naila-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.naila-shell h1{font-size:2rem;font-weight:bold}.naila-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.naila-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
+.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.naila-shell button:focus-visible,.naila-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.naila-shell button:disabled{opacity:.5}.track a{color:inherit;text-decoration:underline}
 .now-playing { margin: 24px auto; max-width: 440px; text-align: center; }
-.now-playing img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; margin: 16px 0; }
-.now-playing a { font-size: 1.3rem; font-weight: 700; }
 .music-nav { display: flex; justify-content: center; background: #100b19; border-top: 1px solid #5b4276; }
 .music-nav button[aria-pressed="false"] { background: transparent; }
 @media (max-width: 767px) {
   .music-nav { position: fixed; inset: auto 0 0; z-index: 1; padding-bottom: env(safe-area-inset-bottom); }
-  .spotify-shell { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .naila-shell { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 .discover details { margin-top: 12px; padding: 12px; border: 1px solid #5b4276; border-radius: 12px; }
 .discover summary { cursor: pointer; min-height: 36px; align-content: center; font-weight: 600; }
@@ -390,4 +414,51 @@ onUnmounted(() => {
 .search-results h2 { font-size: 1.3rem; font-weight: 700; }
 .artist-options { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; }
 .artist-options button[aria-pressed="false"] { background: #392650; }
+
+.naila-shell {
+  background: radial-gradient(ellipse at 70% 0%, #2f1e46, transparent 38rem), #120e1b;
+}
+.brand { display: flex; align-items: center; gap: 14px; padding: 18px 0 24px; }
+.brand img { flex: none; }
+.brand h1 { font-size: clamp(1.7rem, 6vw, 2.4rem); letter-spacing: -.045em; }
+.player-status { color: #d7c6ec; margin-bottom: 16px; }
+.now-playing { max-width: 470px; text-align: left; }
+.now-playing h2 { margin-bottom: 16px; font-size: 1.15rem; color: #ddcfee; }
+.record-sleeve {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: #191414;
+  border: 1px solid #594679;
+  box-shadow: 0 20px 50px #09070e80;
+}
+.album-artwork { display: block; width: 100%; height: 100%; object-fit: contain; }
+.record-info, .result-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.record-info { margin: 22px 0; }
+.record-info h3 { font-size: clamp(1.35rem, 5vw, 2rem); line-height: 1.2; font-weight: 700; }
+.record-info p { margin-top: 6px; color: #d7c6ec; }
+.source {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: #000;
+  border-radius: 12px;
+}
+.source img { display: block; }
+.naila-shell .play-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  min-height: 54px;
+  color: #201331;
+  background: #dac2ff;
+  font-weight: 700;
+}
+.account { margin-top: 32px; color: #d7c6ec; }
+.account summary { cursor: pointer; min-height: 44px; align-content: center; }
 </style>
