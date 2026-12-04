@@ -334,12 +334,7 @@ onUnmounted(() => {
   </details>
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
-  <div class="result-heading">
-    <h2 id="result-title">{{ searchLabel }}</h2>
-    <a v-if="tracks.length" class="source" href="https://open.spotify.com/" aria-label="Source du catalogue : Spotify">
-      <img src="https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png" width="24" height="24" alt="">
-    </a>
-  </div>
+  <h2 id="result-title">{{ searchLabel }}</h2>
   <div v-if="selectedCategory?.artists" class="artist-options" aria-label="Artistes de la sélection">
     <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
       :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
@@ -360,6 +355,9 @@ onUnmounted(() => {
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
     {{ activeType === "playlist" ? "Plus de playlists" : "Plus de morceaux" }}
   </button>
+  <a v-if="tracks.length" class="source" href="https://open.spotify.com/" aria-label="Source du catalogue : Spotify">
+    <img src="https://storage.googleapis.com/pr-newsroom-wp/1/2023/05/Spotify_Primary_Logo_RGB_White.png" width="21" height="21" alt="">
+  </a>
 </section>
 </div>
 <section v-show="view === 'lecteur'" class="now-playing">
@@ -374,14 +372,14 @@ onUnmounted(() => {
         <h3>{{ current.name }}</h3>
         <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       </div>
-      <a class="source" :href="'https://open.spotify.com/track/' + current.id" aria-label="Source du morceau : Spotify">
-        <img src="https://open.spotifycdn.com/cdn/images/favicon32.b64ecc03.png" width="24" height="24" alt="">
-      </a>
     </div>
     <button class="play-control" :disabled="!ready" @click="toggle">
       <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
       {{ paused ? "Reprendre" : "Mettre en pause" }}
     </button>
+    <a class="source" :href="'https://open.spotify.com/track/' + current.id" aria-label="Source du morceau : Spotify">
+      <img src="https://storage.googleapis.com/pr-newsroom-wp/1/2023/05/Spotify_Primary_Logo_RGB_White.png" width="21" height="21" alt="">
+    </a>
   </template>
   <p v-else>Choisis un morceau dans Explorer.</p>
 </section>
@@ -433,20 +431,17 @@ onUnmounted(() => {
   box-shadow: 0 20px 50px #09070e80;
 }
 .album-artwork { display: block; width: 100%; height: 100%; object-fit: contain; }
-.record-info, .result-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .record-info { margin: 22px 0; }
 .record-info h3 { font-size: clamp(1.35rem, 5vw, 2rem); line-height: 1.2; font-weight: 700; }
 .record-info p { margin-top: 6px; color: #d7c6ec; }
 .source {
   display: grid;
-  flex: none;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  background: #000;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  margin: 12px 0 0 auto;
 }
-.source img { display: block; }
+.source img { display: block; width: 21px; height: 21px; object-fit: contain; }
 .naila-shell .play-control {
   display: flex;
   align-items: center;
