@@ -12,7 +12,10 @@ jobs:
           docker run -d --name naila -p 10000:10000 -e NAILA_HTTP_USER=test -e NAILA_HTTP_PASSWORD=test-only naila-spotify
           curl --retry 15 --retry-all-errors --retry-connrefused --retry-delay 2 -fsS http://localhost:10000/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:10000/)" = 401
-          curl -fsS -u test:test-only http://localhost:10000/ | grep 'Naila Music'
+          curl -fsS -u test:test-only -c /tmp/naila-cookies http://localhost:10000/ | grep 'Naila Music'
+          curl -fsS -b /tmp/naila-cookies http://localhost:10000/ | grep 'Naila Music'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/naila-cookies -X POST http://localhost:10000/api/spotify/session)" = 403
+          curl -sS -b /tmp/naila-cookies -H 'Origin: https://naila-music.onrender.com' -X POST http://localhost:10000/api/spotify/session | grep '"error":"no_session"'
           curl -fsS -u test:test-only http://localhost:10000/spotify/callback | grep 'Naila Music'
       - if: always()
         run: docker logs naila || true
