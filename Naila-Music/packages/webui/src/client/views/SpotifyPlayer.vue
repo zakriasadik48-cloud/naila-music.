@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted } from "vue";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte Spotify Premium.");
+const connecting = ref(false);
 const connected = ref(false), ready = ref(false), query = ref(""), tracks = ref<any[]>([]), current = ref<any>(null);
 const genres = ["Raï","Chaâbi marocain","Chaâbi algérien","Kabyle","Amazigh","Gnawa","Musique orientale","Andalouse","Staïfi","Rap maghrébin"];
 function browseGenre(genre:string){query.value=genre;void search();}
@@ -12,7 +13,15 @@ const cover = ref("");
 let token = "", refresh = "", expires = 0, player: any, device = "", disposed = false;
 let refreshing: Promise<string> | null = null;
 const sdkWindow = window as any;
+function showUnfinishedSignIn() {
+ if (location.pathname === "/" && !connected.value && sessionStorage.getItem("naila_spotify_state")) {
+  connecting.value = false;
+  status.value = "Spotify n’a pas terminé la connexion. Réessaie dans le même onglet Safari.";
+ }
+}
 async function authorize() {
+ connecting.value = true;
+ status.value = "Ouverture de Spotify…";
  try {
  const verifier = Array.from(crypto.getRandomValues(new Uint8Array(48)), x => x.toString(16).padStart(2,"0")).join("");
  const state = crypto.randomUUID();
@@ -21,12 +30,16 @@ async function authorize() {
  sessionStorage.setItem("naila_spotify_verifier",verifier);
  sessionStorage.setItem("naila_spotify_state",state);
  location.assign("https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",state,code_challenge_method:"S256",code_challenge:challenge,scope:"streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state"}));
- } catch { status.value="Connexion impossible."; }
+ } catch { connecting.value = false; status.value="Impossible d’ouvrir Spotify depuis ce navigateur."; }
 }
 async function exchange(params: Record<string,string>) {
- const response = await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...params,client_id:clientId})});
+ const response = await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...params,client_id:clientId}),signal:AbortSignal.timeout(15000)});
  const data = await response.json();
- if (!response.ok || !data.access_token) throw Error("Autorisation Spotify refusée.");
+ if (!response.ok || !data.access_token) {
+  if (data.error === "invalid_grant") throw Error("Spotify a refusé le code de connexion. Relance la connexion depuis Naila Music.");
+  if (data.error === "invalid_client") throw Error("Spotify a refusé la configuration de l’application.");
+  throw Error("Spotify n’a pas accepté la connexion. Réessaie dans un instant.");
+ }
  token=data.access_token; refresh=data.refresh_token || refresh; expires=Date.now()+Number(data.expires_in)*1000;
  return token;
 }
@@ -37,7 +50,8 @@ async function access() {
  return refreshing;
 }
 async function api(path:string, options:RequestInit={}) {
- const response=await fetch("https://api.spotify.com/v1/"+path,{...options,headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"}});
+ const response=await fetch("https://api.spotify.com/v1/"+path,{...options,signal:options.signal ?? AbortSignal.timeout(15000),headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"}});
+ if (path === "me" && response.status === 403) throw Error("Spotify refuse l’accès à ce compte. Si Naila Music est en mode développement, vérifie que ce compte est autorisé dans le tableau de bord Spotify.");
  if(!response.ok) throw Error("Spotify : erreur "+response.status);
  return response.status===204?null:response.json();
 }
@@ -67,27 +81,42 @@ async function play(track:any) {
 async function toggle(){try{await player.activateElement();await player.togglePlay();}catch(e:any){status.value=e.message;}}
 onMounted(async()=>{
  const params=new URLSearchParams(location.search);
- if(location.pathname!=="/spotify/callback")return;
+ if(location.pathname!=="/spotify/callback") {
+  showUnfinishedSignIn();
+  window.addEventListener("pageshow", showUnfinishedSignIn);
+  return;
+ }
+ connecting.value = true;
+ status.value = "Vérification de la connexion Spotify…";
  const verifier=sessionStorage.getItem("naila_spotify_verifier"), state=sessionStorage.getItem("naila_spotify_state");
  sessionStorage.removeItem("naila_spotify_verifier");sessionStorage.removeItem("naila_spotify_state");
  history.replaceState(null,"","/");
  try {
  const code=params.get("code");
- if(!code || !state || state!==params.get("state") || !verifier)throw Error("Connexion annulée ou expirée.");
+ if (params.get("error") === "access_denied") throw Error("L’autorisation a été refusée sur Spotify.");
+ if (params.has("error")) throw Error("Spotify a interrompu l’autorisation. Réessaie depuis Naila Music.");
+ if (!state || !verifier || state !== params.get("state")) throw Error("Le retour Spotify n’a pas retrouvé la session d’origine. Ouvre Naila Music dans Safari et connecte-toi dans le même onglet.");
+ if (!code) throw Error("Spotify n’a pas renvoyé de code de connexion.");
  await exchange({grant_type:"authorization_code",code,redirect_uri:redirect,code_verifier:verifier});
  await api("me");connected.value=true;status.value="Compte connecté. Initialisation du lecteur…";
  if(sdkWindow.Spotify)initializePlayer();else{
  sdkWindow.onSpotifyWebPlaybackSDKReady=initializePlayer;
  const script=document.createElement("script");script.src="https://sdk.scdn.co/spotify-player.js";script.onerror=()=>{status.value="SDK Spotify indisponible.";};document.head.appendChild(script);
  }
- }catch(e:any){status.value=e.message;}
+ } catch (error) {
+  status.value = error instanceof Error && !["TimeoutError", "TypeError"].includes(error.name)
+   ? error.message
+   : "Le service Spotify n’a pas répondu. Vérifie ta connexion Internet et réessaie.";
+ } finally {
+  connecting.value = false;
+ }
 });
-onUnmounted(()=>{disposed=true;player?.disconnect();token="";refresh="";});
+onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);disposed=true;player?.disconnect();token="";refresh="";});
 </script>
 <template>
 <main class="spotify-shell">
 <header class="brand"><span class="eyebrow">TON UNIVERS MUSICAL</span><h1>Naila Music</h1><p>Tes musiques, tes émotions, ton univers</p></header><p role="status">{{status}}</p>
-<button v-if="!connected" @click="authorize">Connecter Spotify</button>
+<button v-if="!connected" :disabled="connecting" @click="authorize">Connecter Spotify</button>
 <template v-else>
 <div v-show="view === 'explorer'">
 <form @submit.prevent="search"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
