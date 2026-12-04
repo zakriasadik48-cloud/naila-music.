@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted } from "vue";
+const clientId = "a81111100b2b427ebeb1f23b27a1d879";
+const redirect = "https://naila-music.onrender.com/spotify/callback";
+const status = ref("Connecte ton compte Spotify Premium.");
+const connected = ref(false), ready = ref(false), query = ref(""), tracks = ref<any[]>([]), current = ref<any>(null);
+const genres = ["Raï","Chaâbi marocain","Chaâbi algérien","Kabyle","Amazigh","Gnawa","Musique orientale","Andalouse","Staïfi","Rap maghrébin"];
+function browseGenre(genre:string){query.value=genre;void search();}
+let token = "", refresh = "", expires = 0, player: any, device = "", disposed = false;
+let refreshing: Promise<string> | null = null;
+const sdkWindow = window as any;
+async function authorize() {
+ try {
+ const verifier = Array.from(crypto.getRandomValues(new Uint8Array(48)), x => x.toString(16).padStart(2,"0")).join("");
+ const state = crypto.randomUUID();
+ const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier));
+ const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ sessionStorage.setItem("naila_spotify_verifier",verifier);
+ sessionStorage.setItem("naila_spotify_state",state);
+ location.assign("https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",state,code_challenge_method:"S256",code_challenge:challenge,scope:"streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state"}));
+ } catch { status.value="Connexion impossible."; }
+}
+async function exchange(params: Record<string,string>) {
+ const response = await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...params,client_id:clientId})});
+ const data = await response.json();
+ if (!response.ok || !data.access_token) throw Error("Autorisation Spotify refusée.");
+ token=data.access_token; refresh=data.refresh_token || refresh; expires=Date.now()+Number(data.expires_in)*1000;
+ return token;
+}
+async function access() {
+ if(token && Date.now()<expires-60000) return token;
+ if(!refresh) throw Error("Reconnecte Spotify.");
+ if(!refreshing) refreshing=exchange({grant_type:"refresh_token",refresh_token:refresh}).finally(()=>{refreshing=null;});
+ return refreshing;
+}
+async function api(path:string, options:RequestInit={}) {
+ const response=await fetch("https://api.spotify.com/v1/"+path,{...options,headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"}});
+ if(!response.ok) throw Error("Spotify : erreur "+response.status);
+ return response.status===204?null:response.json();
+}
+function initializePlayer() {
+ if(disposed || player) return;
+ player=new sdkWindow.Spotify.Player({name:"Naila Music",getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
+ player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur Spotify prêt.";});
+ player.addListener("not_ready",()=>{ready.value=false;device="";});
+ player.addListener("player_state_changed",(state:any)=>{current.value=state?.track_window?.current_track || null;});
+ for(const event of ["initialization_error","authentication_error","account_error","playback_error"]) player.addListener(event,({message}:any)=>{status.value=message;});
+ player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";});
+}
+async function search() {
+ if(!query.value.trim()) return;
+ try { const data=await api("search?"+new URLSearchParams({q:query.value.trim(),type:"track",limit:"10"}));tracks.value=data.tracks.items; } catch(e:any){status.value=e.message;}
+}
+async function play(track:any) {
+ try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify({uris:[track.uri]})}); } catch(e:any){status.value=e.message;}
+}
+async function toggle(){try{await player.activateElement();await player.togglePlay();}catch(e:any){status.value=e.message;}}
+onMounted(async()=>{
+ const params=new URLSearchParams(location.search);
+ if(location.pathname!=="/spotify/callback")return;
+ const verifier=sessionStorage.getItem("naila_spotify_verifier"), state=sessionStorage.getItem("naila_spotify_state");
+ sessionStorage.removeItem("naila_spotify_verifier");sessionStorage.removeItem("naila_spotify_state");
+ history.replaceState(null,"","/");
+ try {
+ const code=params.get("code");
+ if(!code || !state || state!==params.get("state") || !verifier)throw Error("Connexion annulée ou expirée.");
+ await exchange({grant_type:"authorization_code",code,redirect_uri:redirect,code_verifier:verifier});
+ await api("me");connected.value=true;status.value="Compte connecté. Initialisation du lecteur…";
+ if(sdkWindow.Spotify)initializePlayer();else{
+ sdkWindow.onSpotifyWebPlaybackSDKReady=initializePlayer;
+ const script=document.createElement("script");script.src="https://sdk.scdn.co/spotify-player.js";script.onerror=()=>{status.value="SDK Spotify indisponible.";};document.head.appendChild(script);
+ }
+ }catch(e:any){status.value=e.message;}
+});
+onUnmounted(()=>{disposed=true;player?.disconnect();token="";refresh="";});
+</script>
+<template>
+<main class="spotify-shell">
+<header class="brand"><span class="eyebrow">TON UNIVERS MUSICAL</span><h1>Naila Music</h1><p>Tes musiques, tes émotions, ton univers</p></header><p role="status">{{status}}</p>
+<button v-if="!connected" @click="authorize">Connecter Spotify</button>
+<template v-else>
+<form @submit.prevent="search"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
+<section class="discover"><h2>Explorer tes univers</h2><div class="genres"><button v-for="genre in genres" :key="genre" @click="browseGenre(genre)">{{genre}}</button></div></section>
+<div v-for="track in tracks" :key="track.id" class="track"><img v-if="track.album.images.length" :src="track.album.images[0].url" alt=""/><div><a :href="track.external_urls.spotify">{{track.name}}</a><p>{{track.artists.map((a:any)=>a.name).join(", ")}}</p></div><button :disabled="!ready" @click="play(track)">Lire</button></div>
+<section v-if="current"><p>{{current.name}}</p><button @click="toggle">Lecture / Pause</button></section>
+</template>
+<footer class="provider"><a href="https://www.spotify.com/">Musique fournie par Spotify</a></footer>
+</main>
+</template>
+<style scoped>
+.spotify-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.spotify-shell h1{font-size:2rem;font-weight:bold}.spotify-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.spotify-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
+.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.spotify-shell button:focus-visible,.spotify-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.spotify-shell button:disabled{opacity:.5}.track a{color:inherit;text-decoration:underline}
+.provider{margin-top:32px;font-size:.85rem;color:#c5b5dc}.provider a{color:inherit;text-decoration:underline}
+</style>
