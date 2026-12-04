@@ -76,7 +76,7 @@ onUnmounted(()=>{disposed=true;player?.disconnect();token="";refresh="";});
 </script>
 <template>
 <main class="spotify-shell">
-<header class="brand"><span class="eyebrow">TON UNIVERS MUSICAL</span><h1>Naila Music</h1><p>Le meilleur de tes musiques · Spotify Premium</p></header><p role="status">{{status}}</p>
+<header class="brand"><span class="eyebrow">TON UNIVERS MUSICAL</span><h1>Naila Music</h1><p>Tes musiques, tes émotions, ton univers</p></header><p role="status">{{status}}</p>
 <button v-if="!connected" @click="authorize">Connecter Spotify</button>
 <template v-else>
 <form @submit.prevent="search"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
@@ -84,10 +84,11 @@ onUnmounted(()=>{disposed=true;player?.disconnect();token="";refresh="";});
 <div v-for="track in tracks" :key="track.id" class="track"><img v-if="track.album.images.length" :src="track.album.images[0].url" alt=""/><div><a :href="track.external_urls.spotify">{{track.name}}</a><p>{{track.artists.map((a:any)=>a.name).join(", ")}}</p></div><button :disabled="!ready" @click="play(track)">Lire</button></div>
 <section v-if="current"><p>{{current.name}}</p><button @click="toggle">Lecture / Pause</button></section>
 </template>
-<a href="https://www.spotify.com/">Spotify</a>
+<footer class="provider"><a href="https://www.spotify.com/">Musique fournie par Spotify</a></footer>
 </main>
 </template>
 <style scoped>
 .spotify-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.spotify-shell h1{font-size:2rem;font-weight:bold}.spotify-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.spotify-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
 .brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.spotify-shell button:focus-visible,.spotify-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.spotify-shell button:disabled{opacity:.5}.track a{color:inherit;text-decoration:underline}
+.provider{margin-top:32px;font-size:.85rem;color:#c5b5dc}.provider a{color:inherit;text-decoration:underline}
 </style>
