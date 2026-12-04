@@ -1,12 +1,122 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { nextTick, ref, onMounted, onUnmounted } from "vue";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte Spotify Premium.");
 const connecting = ref(false);
 const connected = ref(false), ready = ref(false), query = ref(""), tracks = ref<any[]>([]), current = ref<any>(null);
-const genres = ["Raï","Chaâbi marocain","Chaâbi algérien","Kabyle","Amazigh","Gnawa","Musique orientale","Andalouse","Staïfi","Rap maghrébin"];
-function browseGenre(genre:string){query.value=genre;void search();}
+type Category = { label: string; query?: string };
+const categoryGroups: { label: string; items: Category[] }[] = [
+ { label: "Maghreb et Orient", items: [
+  { label: "Raï" },
+  { label: "Chaâbi marocain" },
+  { label: "Chaâbi algérien" },
+  { label: "Kabyle" },
+  { label: "Amazigh" },
+  { label: "Gnawa" },
+  { label: "Musique orientale" },
+  { label: "Andalouse" },
+  { label: "Staïfi" },
+  { label: "Rap maghrébin" },
+  { label: "Rap marocain" },
+  { label: "Rap algérien" },
+  { label: "Rap tunisien" },
+  { label: "Malouf" },
+  { label: "Dabké" },
+  { label: "Khaliji" },
+ ] },
+ { label: "Genres", items: [
+  { label: "Pop" },
+  { label: "Rap et hip-hop", query: "hip hop" },
+  { label: "R&B" },
+  { label: "Soul" },
+  { label: "Rock" },
+  { label: "Rock indépendant", query: "indie rock" },
+  { label: "Alternatif", query: "alternative rock" },
+  { label: "Punk" },
+  { label: "Métal", query: "metal" },
+  { label: "Jazz" },
+  { label: "Blues" },
+  { label: "Funk" },
+  { label: "Disco" },
+  { label: "Électro", query: "electronic" },
+  { label: "House" },
+  { label: "Techno" },
+  { label: "Trance" },
+  { label: "Drum and bass" },
+  { label: "Reggae" },
+  { label: "Dancehall" },
+  { label: "Ska" },
+  { label: "Country" },
+  { label: "Folk" },
+  { label: "Classique", query: "classical" },
+  { label: "Opéra", query: "opera" },
+  { label: "Gospel" },
+  { label: "Chanson française" },
+  { label: "Rap français" },
+  { label: "K-pop" },
+  { label: "J-pop" },
+ ] },
+ { label: "Musiques du monde", items: [
+  { label: "Afrobeats" },
+  { label: "Amapiano" },
+  { label: "Afro house" },
+  { label: "Mbalax" },
+  { label: "Coupé-décalé" },
+  { label: "Soukous" },
+  { label: "Zouk" },
+  { label: "Kompa" },
+  { label: "Reggaeton" },
+  { label: "Salsa" },
+  { label: "Bachata" },
+  { label: "Merengue" },
+  { label: "Cumbia" },
+  { label: "Samba" },
+  { label: "Bossa nova" },
+  { label: "MPB" },
+  { label: "Flamenco" },
+  { label: "Fado" },
+  { label: "Bollywood" },
+  { label: "Bhangra" },
+  { label: "Musiques turques", query: "turkish music" },
+  { label: "Persan", query: "persian music" },
+ ] },
+ { label: "Ambiances et moments", items: [
+  { label: "Détente", query: "chill" },
+  { label: "Concentration", query: "focus" },
+  { label: "Sommeil", query: "sleep music" },
+  { label: "Sport", query: "workout music" },
+  { label: "Fête", query: "party music" },
+  { label: "Romance", query: "love songs" },
+  { label: "Piano calme", query: "peaceful piano" },
+  { label: "Lo-fi", query: "lofi" },
+  { label: "Acoustique", query: "acoustic" },
+  { label: "Méditation", query: "meditation music" },
+  { label: "Bandes originales", query: "soundtrack" },
+  { label: "Jeux vidéo", query: "video game soundtrack" },
+  { label: "Années 1980", query: "year:1980-1989" },
+  { label: "Années 1990", query: "year:1990-1999" },
+  { label: "Années 2000", query: "year:2000-2009" },
+  { label: "Années 2010", query: "year:2010-2019" },
+ ] },
+];
+const selectedCategory = ref<Category | null>(null);
+const searchLabel = ref("");
+const resultsSection = ref<HTMLElement | null>(null);
+const searchError = ref("");
+const searching = ref(false);
+const nextOffset = ref<number | null>(null);
+let searchVersion = 0;
+let activeQuery = "";
+function browseGenre(category: Category) {
+ selectedCategory.value = category;
+ query.value = category.label;
+ void search(category.query ?? category.label, category.label);
+}
+function submitSearch() {
+ selectedCategory.value = null;
+ void search(query.value);
+}
 const view = ref<"explorer" | "lecteur">("explorer");
 const paused = ref(true);
 const cover = ref("");
@@ -71,9 +181,36 @@ function initializePlayer() {
  for(const event of ["initialization_error","authentication_error","account_error","playback_error"]) player.addListener(event,({message}:any)=>{status.value=message;});
  player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";});
 }
-async function search() {
- if(!query.value.trim()) return;
- try { const data=await api("search?"+new URLSearchParams({q:query.value.trim(),type:"track",limit:"10"}));tracks.value=data.tracks.items; } catch(e:any){status.value=e.message;}
+async function search(term: string, label = term, offset = 0) {
+ const cleaned = term.trim();
+ if (!cleaned) return;
+ const version = ++searchVersion;
+ if (offset === 0) {
+  activeQuery = cleaned;
+  searchLabel.value = label.trim();
+  tracks.value = [];
+  nextOffset.value = null;
+ }
+ searching.value = true;
+ searchError.value = "";
+ if (offset === 0) {
+  void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
+ }
+ try {
+  const params = new URLSearchParams({ q: cleaned, type: "track", limit: "10", offset: String(offset) });
+  const result = (await api("search?" + params)).tracks;
+  if (version !== searchVersion) return;
+  const seen = new Set(tracks.value.map(track => track.id));
+  const page = result.items.filter((track: any) => track?.id && track.uri && !seen.has(track.id));
+  tracks.value = [...tracks.value, ...page];
+  nextOffset.value = result.next ? offset + result.limit : null;
+ } catch (error) {
+  if (version === searchVersion) {
+   searchError.value = error instanceof Error ? error.message : "Recherche indisponible.";
+  }
+ } finally {
+  if (version === searchVersion) searching.value = false;
+ }
 }
 async function play(track:any) {
  try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify({uris:[track.uri]})}); view.value = "lecteur"; } catch(e:any){status.value=e.message;}
@@ -119,9 +256,34 @@ onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);di
 <button v-if="!connected" :disabled="connecting" @click="authorize">Connecter Spotify</button>
 <template v-else>
 <div v-show="view === 'explorer'">
-<form @submit.prevent="search"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
-<section class="discover"><h2>Explorer tes univers</h2><div class="genres"><button v-for="genre in genres" :key="genre" @click="browseGenre(genre)">{{genre}}</button></div></section>
-<div v-for="track in tracks" :key="track.id" class="track"><img v-if="track.album.images.length" :src="track.album.images[0].url" alt=""/><div><a :href="track.external_urls.spotify">{{track.name}}</a><p>{{track.artists.map((a:any)=>a.name).join(", ")}}</p></div><button :disabled="!ready" @click="play(track)">Lire</button></div>
+<form @submit.prevent="submitSearch"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
+<section class="discover" aria-labelledby="category-title">
+  <h2 id="category-title">Catégories musicales</h2>
+  <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
+    <summary>{{ group.label }}</summary>
+    <div class="genres">
+      <button v-for="category in group.items" :key="category.label"
+        :aria-pressed="selectedCategory?.label === category.label"
+        @click="browseGenre(category)">{{ category.label }}</button>
+    </div>
+  </details>
+</section>
+<section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
+  <h2 id="result-title">{{ searchLabel }}</h2>
+  <p v-if="searchError" role="alert">{{ searchError }}</p>
+  <p v-else-if="searching" role="status">Recherche en cours…</p>
+  <p v-else-if="!tracks.length">Aucun morceau trouvé.</p>
+  <div v-for="track in tracks" :key="track.id" class="track">
+    <img v-if="track.album?.images?.[0]" :src="track.album.images[0].url" alt="" loading="lazy">
+    <div>
+      <a :href="track.external_urls.spotify">{{ track.name }}</a>
+      <p>{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+    </div>
+    <button :disabled="!ready" @click="play(track)">Lire</button>
+  </div>
+  <button v-if="nextOffset !== null" :disabled="searching"
+    @click="search(activeQuery, searchLabel, nextOffset)">Plus de morceaux</button>
+</section>
 </div>
 <section v-show="view === 'lecteur'" class="now-playing">
   <h2>Lecteur</h2>
@@ -154,4 +316,8 @@ onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);di
   .music-nav { position: fixed; inset: auto 0 0; z-index: 1; padding-bottom: env(safe-area-inset-bottom); }
   .spotify-shell { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
+.discover details { margin-top: 12px; padding: 12px; border: 1px solid #5b4276; border-radius: 12px; }
+.discover summary { cursor: pointer; min-height: 36px; align-content: center; font-weight: 600; }
+.genres button[aria-pressed="true"] { border-color: #e1ccff; background: #7951bb; }
+.search-results h2 { font-size: 1.3rem; font-weight: 700; }
 </style>
