@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { nextTick, ref, onMounted, onUnmounted } from "vue";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte Spotify Premium.");
@@ -102,6 +102,7 @@ const categoryGroups: { label: string; items: Category[] }[] = [
 ];
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
+const resultsSection = ref<HTMLElement | null>(null);
 const searchError = ref("");
 const searching = ref(false);
 const nextOffset = ref<number | null>(null);
@@ -192,6 +193,9 @@ async function search(term: string, label = term, offset = 0) {
  }
  searching.value = true;
  searchError.value = "";
+ if (offset === 0) {
+  void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
+ }
  try {
   const params = new URLSearchParams({ q: cleaned, type: "track", limit: "10", offset: String(offset) });
   const result = (await api("search?" + params)).tracks;
@@ -264,7 +268,7 @@ onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);di
     </div>
   </details>
 </section>
-<section v-if="searchLabel" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
+<section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
   <h2 id="result-title">{{ searchLabel }}</h2>
   <p v-if="searchError" role="alert">{{ searchError }}</p>
   <p v-else-if="searching" role="status">Recherche en cours…</p>
