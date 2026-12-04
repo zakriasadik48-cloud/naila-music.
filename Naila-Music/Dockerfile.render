@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS dependencies
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 ENV HUSKY=0 ELECTRON_SKIP_BINARY_DOWNLOAD=1 CI=true
 RUN corepack enable
@@ -6,27 +6,15 @@ COPY Naila-Music/package.json Naila-Music/pnpm-lock.yaml Naila-Music/pnpm-worksp
 COPY Naila-Music/packages/deezer-sdk/package.json ./packages/deezer-sdk/
 COPY Naila-Music/packages/deemix/package.json ./packages/deemix/
 COPY Naila-Music/packages/webui/package.json ./packages/webui/
-
-FROM dependencies AS production-dependencies
-RUN pnpm install --prod --frozen-lockfile --ignore-scripts --filter 'deemix-webui...'
-
-FROM dependencies AS build
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN pnpm install --frozen-lockfile --filter 'deemix-webui...'
-COPY Naila-Music/packages/deezer-sdk/ ./packages/deezer-sdk/
-COPY Naila-Music/packages/deemix/ ./packages/deemix/
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter deemix-webui...
 COPY Naila-Music/packages/webui/ ./packages/webui/
-RUN pnpm --filter 'deemix-webui...' --workspace-concurrency=1 -r run build
-
+RUN pnpm --filter deemix-webui run build:1-client
 FROM node:24-bookworm-slim
-ENV NODE_ENV=production NAILA_PRIVATE=1 DEEMIX_HOST=0.0.0.0 DEEMIX_SINGLE_USER=false \
-    DEEMIX_DATA_DIR=/data/config DEEMIX_MUSIC_DIR=/data/music
-COPY --from=production-dependencies /app /app
-COPY --from=build /app/packages/deezer-sdk/dist/ /app/packages/deezer-sdk/dist/
-COPY --from=build /app/packages/deemix/dist/ /app/packages/deemix/dist/
-COPY --from=build /app/packages/webui/dist/ /app/packages/webui/dist/
-RUN mkdir -p /data/config /data/music && chown -R node:node /data
-WORKDIR /app/packages/webui
+WORKDIR /app
+ENV NODE_ENV=production
+RUN npm install --omit=dev --ignore-scripts express@4.21.2
+COPY --from=build /app/packages/webui/dist/public/ ./dist/public/
+COPY Naila-Music/packages/webui/src/server/spotify-server.mjs ./server.mjs
 USER node
 EXPOSE 10000
-CMD ["sh", "-c", "export DEEMIX_SERVER_PORT=\"${PORT:-10000}\"; exec node dist/main.js"]
+CMD ["node","server.mjs"]
