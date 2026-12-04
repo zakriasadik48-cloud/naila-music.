@@ -5,25 +5,25 @@ const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte Spotify Premium.");
 const connecting = ref(false);
 const connected = ref(false), ready = ref(false), query = ref(""), tracks = ref<any[]>([]), current = ref<any>(null);
-type Category = { label: string; query?: string };
+type Category = { label: string; query?: string; artists?: string[]; playlist?: boolean };
 const categoryGroups: { label: string; items: Category[] }[] = [
  { label: "Maghreb et Orient", items: [
-  { label: "Raï" },
-  { label: "Chaâbi marocain" },
-  { label: "Chaâbi algérien" },
-  { label: "Kabyle" },
-  { label: "Amazigh" },
-  { label: "Gnawa" },
-  { label: "Musique orientale" },
-  { label: "Andalouse" },
-  { label: "Staïfi" },
-  { label: "Rap maghrébin" },
-  { label: "Rap marocain" },
-  { label: "Rap algérien" },
-  { label: "Rap tunisien" },
-  { label: "Malouf" },
-  { label: "Dabké" },
-  { label: "Khaliji" },
+  { label: "Raï", artists: ["Cheb Hasni","Cheb Mami","Khaled","Cheikha Rimitti"] },
+  { label: "Chaâbi marocain", artists: ["Najat Aatabou","Daoudi","Hajja Hamdaouia"] },
+  { label: "Chaâbi algérien", artists: ["El Hadj M'Hamed El Anka","Dahmane El Harrachi","Abdelkader Chaou"] },
+  { label: "Kabyle", artists: ["Idir","Matoub Lounès","Aït Menguellet","Takfarinas"] },
+  { label: "Amazigh", artists: ["Fatima Tabaamrant","Rways Lhaj Belaid","Oudaden"] },
+  { label: "Gnawa", artists: ["Hamid El Kasri","Majid Bekkas","Maâlem Mahmoud Guinia"] },
+  { label: "Musique orientale", artists: ["Fairuz","Oum Kalthoum","Warda","Abdel Halim Hafez"] },
+  { label: "Andalouse", artists: ["Ahmed Piro","Orchestre de Fès","Mohamed Briouel"] },
+  { label: "Staïfi", artists: ["Samir Staifi","Katchou","Khalas"] },
+  { label: "Rap maghrébin", artists: ["ElGrandeToto","Soolking","Balti"] },
+  { label: "Rap marocain", artists: ["ElGrandeToto","Dizzy DROS","Don Bigg"] },
+  { label: "Rap algérien", artists: ["Lotfi Double Kanon","Didine Canon 16","Soolking"] },
+  { label: "Rap tunisien", artists: ["Balti","Klay BBJ","Samara"] },
+  { label: "Malouf", artists: ["Mohamed Tahar Fergani","Zied Gharsa","Lotfi Bouchnak"] },
+  { label: "Dabké", artists: ["Omar Souleyman","Fares Karam","Tony Hanna"] },
+  { label: "Khaliji", artists: ["Mohammed Abdu","Abdul Majeed Abdullah","Rashed Al Majed"] },
  ] },
  { label: "Genres", items: [
   { label: "Pop" },
@@ -82,18 +82,18 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Persan", query: "persian music" },
  ] },
  { label: "Ambiances et moments", items: [
-  { label: "Détente", query: "chill" },
-  { label: "Concentration", query: "focus" },
-  { label: "Sommeil", query: "sleep music" },
-  { label: "Sport", query: "workout music" },
-  { label: "Fête", query: "party music" },
-  { label: "Romance", query: "love songs" },
-  { label: "Piano calme", query: "peaceful piano" },
-  { label: "Lo-fi", query: "lofi" },
-  { label: "Acoustique", query: "acoustic" },
-  { label: "Méditation", query: "meditation music" },
-  { label: "Bandes originales", query: "soundtrack" },
-  { label: "Jeux vidéo", query: "video game soundtrack" },
+  { label: "Détente", query: "chill", playlist: true },
+  { label: "Concentration", query: "focus", playlist: true },
+  { label: "Sommeil", query: "sleep music", playlist: true },
+  { label: "Sport", query: "workout music", playlist: true },
+  { label: "Fête", query: "party music", playlist: true },
+  { label: "Romance", query: "love songs", playlist: true },
+  { label: "Piano calme", query: "peaceful piano", playlist: true },
+  { label: "Lo-fi", query: "lofi", playlist: true },
+  { label: "Acoustique", query: "acoustic", playlist: true },
+  { label: "Méditation", query: "meditation music", playlist: true },
+  { label: "Bandes originales", query: "soundtrack", playlist: true },
+  { label: "Jeux vidéo", query: "video game soundtrack", playlist: true },
   { label: "Années 1980", query: "year:1980-1989" },
   { label: "Années 1990", query: "year:1990-1999" },
   { label: "Années 2000", query: "year:2000-2009" },
@@ -108,13 +108,29 @@ const searching = ref(false);
 const nextOffset = ref<number | null>(null);
 let searchVersion = 0;
 let activeQuery = "";
+let activeType: "track" | "playlist" = "track";
+let activeArtist: string | null = null;
+const selectedArtist = ref<string | null>(null);
+const artistKey = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function browseArtist(artist: string) {
+ selectedArtist.value = artist;
+ void search('artist:"' + artist + '"', selectedCategory.value?.label ?? artist, 0, "track", artist);
+}
 function browseGenre(category: Category) {
  selectedCategory.value = category;
  query.value = category.label;
- void search(category.query ?? category.label, category.label);
+ selectedArtist.value = null;
+ if (category.artists?.length) {
+  browseArtist(category.artists[0]);
+  return;
+ }
+ const term = category.query ?? category.label;
+ const filter = category.playlist || term.startsWith("year:") ? term : 'genre:"' + term + '"';
+ void search(filter, category.label, 0, category.playlist ? "playlist" : "track");
 }
 function submitSearch() {
  selectedCategory.value = null;
+ selectedArtist.value = null;
  void search(query.value);
 }
 const view = ref<"explorer" | "lecteur">("explorer");
@@ -194,12 +210,14 @@ function initializePlayer() {
  for(const event of ["initialization_error","authentication_error","account_error","playback_error"]) player.addListener(event,({message}:any)=>{status.value=message;});
  player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";});
 }
-async function search(term: string, label = term, offset = 0) {
+async function search(term: string, label = term, offset = 0, type: "track" | "playlist" = "track", artist: string | null = null) {
  const cleaned = term.trim();
  if (!cleaned) return;
  const version = ++searchVersion;
  if (offset === 0) {
   activeQuery = cleaned;
+  activeType = type;
+  activeArtist = artist;
   searchLabel.value = label.trim();
   tracks.value = [];
   nextOffset.value = null;
@@ -210,11 +228,14 @@ async function search(term: string, label = term, offset = 0) {
   void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
  }
  try {
-  const params = new URLSearchParams({ q: cleaned, type: "track", limit: "10", offset: String(offset) });
-  const result = (await api("search?" + params)).tracks;
+  const params = new URLSearchParams({ q: cleaned, type, limit: "10", offset: String(offset) });
+  const result = (await api("search?" + params))[type === "track" ? "tracks" : "playlists"];
   if (version !== searchVersion) return;
   const seen = new Set(tracks.value.map(track => track.id));
-  const page = result.items.filter((track: any) => track?.id && track.uri && !seen.has(track.id));
+  const page = result.items.filter((item: any) =>
+   item?.id && item.uri && item.external_urls?.spotify && !seen.has(item.id)
+   && (!artist || item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)))
+  );
   tracks.value = [...tracks.value, ...page];
   nextOffset.value = result.next ? offset + result.limit : null;
  } catch (error) {
@@ -310,19 +331,26 @@ onUnmounted(() => {
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
   <h2 id="result-title">{{ searchLabel }}</h2>
+  <div v-if="selectedCategory?.artists" class="artist-options" aria-label="Artistes de la sélection">
+    <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
+      :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
+  </div>
+  <p v-if="activeType === 'playlist'">Playlists à ouvrir dans Spotify</p>
   <p v-if="searchError" role="alert">{{ searchError }}</p>
   <p v-else-if="searching" role="status">Recherche en cours…</p>
-  <p v-else-if="!tracks.length">Aucun morceau trouvé.</p>
+  <p v-else-if="!tracks.length">{{ activeType === "playlist" ? "Aucune playlist trouvée." : "Aucun morceau trouvé." }}</p>
   <div v-for="track in tracks" :key="track.id" class="track">
-    <img v-if="track.album?.images?.[0]" :src="track.album.images[0].url" alt="" loading="lazy">
+    <img v-if="(track.album?.images ?? track.images)?.[0]" :src="(track.album?.images ?? track.images)[0].url" alt="" loading="lazy">
     <div>
       <a :href="track.external_urls.spotify">{{ track.name }}</a>
-      <p>{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
     </div>
-    <button :disabled="!ready" @click="play(track)">Lire</button>
+    <button v-if="activeType === 'track'" :disabled="!ready" @click="play(track)">Lire</button>
   </div>
   <button v-if="nextOffset !== null" :disabled="searching"
-    @click="search(activeQuery, searchLabel, nextOffset)">Plus de morceaux</button>
+    @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
+    {{ activeType === "playlist" ? "Plus de playlists" : "Plus de morceaux" }}
+  </button>
 </section>
 </div>
 <section v-show="view === 'lecteur'" class="now-playing">
@@ -360,4 +388,6 @@ onUnmounted(() => {
 .discover summary { cursor: pointer; min-height: 36px; align-content: center; font-weight: 600; }
 .genres button[aria-pressed="true"] { border-color: #e1ccff; background: #7951bb; }
 .search-results h2 { font-size: 1.3rem; font-weight: 700; }
+.artist-options { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; }
+.artist-options button[aria-pressed="false"] { background: #392650; }
 </style>
