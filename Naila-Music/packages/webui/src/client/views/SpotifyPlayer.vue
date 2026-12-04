@@ -120,7 +120,7 @@ function submitSearch() {
 const view = ref<"explorer" | "lecteur">("explorer");
 const paused = ref(true);
 const cover = ref("");
-let token = "", refresh = "", expires = 0, player: any, device = "", disposed = false;
+let token = "", expires = 0, player: any, device = "", disposed = false;
 let refreshing: Promise<string> | null = null;
 const sdkWindow = window as any;
 function showUnfinishedSignIn() {
@@ -142,22 +142,35 @@ async function authorize() {
  location.assign("https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",state,code_challenge_method:"S256",code_challenge:challenge,scope:"streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state"}));
  } catch { connecting.value = false; status.value="Impossible d’ouvrir Spotify depuis ce navigateur."; }
 }
-async function exchange(params: Record<string,string>) {
- const response = await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({...params,client_id:clientId}),signal:AbortSignal.timeout(15000)});
+async function restoreSession(credentials?: { code: string; verifier: string }) {
+ const response = await fetch("/api/spotify/session", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(credentials ?? {}),
+  signal: AbortSignal.timeout(15000),
+ });
  const data = await response.json();
+ if (response.status === 401 && !credentials) return "";
  if (!response.ok || !data.access_token) {
   if (data.error === "invalid_grant") throw Error("Spotify a refusé le code de connexion. Relance la connexion depuis Naila Music.");
   if (data.error === "invalid_client") throw Error("Spotify a refusé la configuration de l’application.");
-  throw Error("Spotify n’a pas accepté la connexion. Réessaie dans un instant.");
+  throw Error("Spotify est temporairement indisponible. Réessaie dans un instant.");
  }
- token=data.access_token; refresh=data.refresh_token || refresh; expires=Date.now()+Number(data.expires_in)*1000;
+ token = data.access_token;
+ expires = Date.now() + data.expires_in * 1000;
  return token;
 }
 async function access() {
- if(token && Date.now()<expires-60000) return token;
- if(!refresh) throw Error("Reconnecte Spotify.");
- if(!refreshing) refreshing=exchange({grant_type:"refresh_token",refresh_token:refresh}).finally(()=>{refreshing=null;});
- return refreshing;
+ if (token && Date.now() < expires - 60000) return token;
+ refreshing ??= restoreSession().finally(() => { refreshing = null; });
+ const restored = await refreshing;
+ if (restored) return restored;
+ connected.value = false;
+ ready.value = false;
+ player?.disconnect();
+ player = undefined;
+ current.value = null;
+ throw Error("La session Spotify a expiré. Reconnecte ton compte.");
 }
 async function api(path:string, options:RequestInit={}) {
  const response=await fetch("https://api.spotify.com/v1/"+path,{...options,signal:options.signal ?? AbortSignal.timeout(15000),headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"}});
@@ -216,30 +229,42 @@ async function play(track:any) {
  try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify({uris:[track.uri]})}); view.value = "lecteur"; } catch(e:any){status.value=e.message;}
 }
 async function toggle(){try{await player.activateElement();await player.togglePlay();}catch(e:any){status.value=e.message;}}
-onMounted(async()=>{
- const params=new URLSearchParams(location.search);
- if(location.pathname!=="/spotify/callback") {
-  showUnfinishedSignIn();
-  window.addEventListener("pageshow", showUnfinishedSignIn);
-  return;
- }
+async function openPlayer() {
+ await api("me");
+ connected.value = true;
+ status.value = "Compte connecté. Initialisation du lecteur…";
+ if (sdkWindow.Spotify) return initializePlayer();
+ sdkWindow.onSpotifyWebPlaybackSDKReady = initializePlayer;
+ const script = document.createElement("script");
+ script.src = "https://sdk.scdn.co/spotify-player.js";
+ script.onerror = () => { status.value = "SDK Spotify indisponible."; };
+ document.head.appendChild(script);
+}
+onMounted(async () => {
  connecting.value = true;
- status.value = "Vérification de la connexion Spotify…";
- const verifier=sessionStorage.getItem("naila_spotify_verifier"), state=sessionStorage.getItem("naila_spotify_state");
- sessionStorage.removeItem("naila_spotify_verifier");sessionStorage.removeItem("naila_spotify_state");
- history.replaceState(null,"","/");
+ const isCallback = location.pathname === "/spotify/callback";
+ status.value = isCallback ? "Vérification de la connexion Spotify…" : "Restauration de la session Spotify…";
  try {
- const code=params.get("code");
- if (params.get("error") === "access_denied") throw Error("L’autorisation a été refusée sur Spotify.");
- if (params.has("error")) throw Error("Spotify a interrompu l’autorisation. Réessaie depuis Naila Music.");
- if (!state || !verifier || state !== params.get("state")) throw Error("Le retour Spotify n’a pas retrouvé la session d’origine. Ouvre Naila Music dans Safari et connecte-toi dans le même onglet.");
- if (!code) throw Error("Spotify n’a pas renvoyé de code de connexion.");
- await exchange({grant_type:"authorization_code",code,redirect_uri:redirect,code_verifier:verifier});
- await api("me");connected.value=true;status.value="Compte connecté. Initialisation du lecteur…";
- if(sdkWindow.Spotify)initializePlayer();else{
- sdkWindow.onSpotifyWebPlaybackSDKReady=initializePlayer;
- const script=document.createElement("script");script.src="https://sdk.scdn.co/spotify-player.js";script.onerror=()=>{status.value="SDK Spotify indisponible.";};document.head.appendChild(script);
- }
+  if (isCallback) {
+   const params = new URLSearchParams(location.search);
+   const verifier = sessionStorage.getItem("naila_spotify_verifier");
+   const state = sessionStorage.getItem("naila_spotify_state");
+   sessionStorage.removeItem("naila_spotify_verifier");
+   sessionStorage.removeItem("naila_spotify_state");
+   history.replaceState(null, "", "/");
+   const code = params.get("code");
+   if (params.get("error") === "access_denied") throw Error("L’autorisation a été refusée sur Spotify.");
+   if (params.has("error")) throw Error("Spotify a interrompu l’autorisation. Réessaie depuis Naila Music.");
+   if (!state || !verifier || state !== params.get("state")) throw Error("Le retour Spotify n’a pas retrouvé la session d’origine. Ouvre Naila Music dans Safari et connecte-toi dans le même onglet.");
+   if (!code) throw Error("Spotify n’a pas renvoyé de code de connexion.");
+   await restoreSession({ code, verifier });
+  } else if (!await restoreSession()) {
+   status.value = "Connecte ton compte Spotify Premium.";
+   showUnfinishedSignIn();
+   window.addEventListener("pageshow", showUnfinishedSignIn);
+   return;
+  }
+  await openPlayer();
  } catch (error) {
   status.value = error instanceof Error && !["TimeoutError", "TypeError"].includes(error.name)
    ? error.message
@@ -248,7 +273,22 @@ onMounted(async()=>{
   connecting.value = false;
  }
 });
-onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);disposed=true;player?.disconnect();token="";refresh="";});
+async function forgetSpotify() {
+ try {
+  if (refreshing) await refreshing.catch(() => "");
+  const response = await fetch("/api/spotify/session", { method: "DELETE", signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw Error();
+  location.reload();
+ } catch {
+  status.value = "Impossible d’oublier la connexion Spotify. Réessaie.";
+ }
+}
+onUnmounted(() => {
+ window.removeEventListener("pageshow", showUnfinishedSignIn);
+ disposed = true;
+ player?.disconnect();
+ token = "";
+});
 </script>
 <template>
 <main class="spotify-shell">
@@ -300,7 +340,7 @@ onUnmounted(()=>{window.removeEventListener("pageshow", showUnfinishedSignIn);di
   <button :aria-pressed="view === 'lecteur'" @click="view = 'lecteur'">Lecteur</button>
 </nav>
 </template>
-<footer class="provider"><a href="https://www.spotify.com/">Musique fournie par Spotify</a></footer>
+<footer class="provider"><button v-if="connected" type="button" @click="forgetSpotify">Déconnecter Spotify</button> <a href="https://www.spotify.com/">Musique fournie par Spotify</a></footer>
 </main>
 </template>
 <style scoped>
