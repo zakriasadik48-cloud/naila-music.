@@ -2,7 +2,7 @@
 import { nextTick, ref, onMounted, onUnmounted } from "vue";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
-const status = ref("Connecte ton compte Spotify Premium.");
+const status = ref("Connecte ton compte musical.");
 const connecting = ref(false);
 const connected = ref(false), ready = ref(false), query = ref(""), tracks = ref<any[]>([]), current = ref<any>(null);
 type Category = { label: string; query?: string; artists?: string[]; playlist?: boolean };
@@ -147,7 +147,7 @@ function showUnfinishedSignIn() {
 }
 async function authorize() {
  connecting.value = true;
- status.value = "Ouverture de Spotify…";
+ status.value = "Ouverture de la connexion…";
  try {
  const verifier = Array.from(crypto.getRandomValues(new Uint8Array(48)), x => x.toString(16).padStart(2,"0")).join("");
  const state = crypto.randomUUID();
@@ -246,8 +246,8 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   if (version === searchVersion) searching.value = false;
  }
 }
-async function play(track:any) {
- try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify({uris:[track.uri]})}); view.value = "lecteur"; } catch(e:any){status.value=e.message;}
+async function play(track:any, playlist = false) {
+ try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify(playlist ? {context_uri:track.uri} : {uris:[track.uri]})}); view.value = "lecteur"; } catch(e:any){status.value=e.message;}
 }
 async function toggle(){try{await player.activateElement();await player.togglePlay();}catch(e:any){status.value=e.message;}}
 async function openPlayer() {
@@ -264,7 +264,7 @@ async function openPlayer() {
 onMounted(async () => {
  connecting.value = true;
  const isCallback = location.pathname === "/spotify/callback";
- status.value = isCallback ? "Vérification de la connexion Spotify…" : "Restauration de la session Spotify…";
+ status.value = isCallback ? "Vérification de la connexion…" : "Restauration de ta session…";
  try {
   if (isCallback) {
    const params = new URLSearchParams(location.search);
@@ -280,7 +280,7 @@ onMounted(async () => {
    if (!code) throw Error("Spotify n’a pas renvoyé de code de connexion.");
    await restoreSession({ code, verifier });
   } else if (!await restoreSession()) {
-   status.value = "Connecte ton compte Spotify Premium.";
+   status.value = "Connecte ton compte musical.";
    showUnfinishedSignIn();
    window.addEventListener("pageshow", showUnfinishedSignIn);
    return;
@@ -318,7 +318,7 @@ onUnmounted(() => {
   <h1>Naila Music</h1>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
-<button v-if="!connected" :disabled="connecting" @click="authorize">Connecter Spotify</button>
+<button v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
 <template v-else>
 <div v-show="view === 'explorer'">
 <form @submit.prevent="submitSearch"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
@@ -346,10 +346,10 @@ onUnmounted(() => {
   <div v-for="track in tracks" :key="track.id" class="track">
     <img v-if="(track.album?.images ?? track.images)?.[0]" :src="(track.album?.images ?? track.images)[0].url" alt="" loading="lazy">
     <div>
-      <a :href="track.external_urls.spotify">{{ track.name }}</a>
+      <p class="track-title">{{ track.name }}</p>
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
     </div>
-    <button v-if="activeType === 'track'" :disabled="!ready" @click="play(track)">Lire</button>
+    <button  :disabled="!ready" @click="play(track, activeType === 'playlist')">Lire</button>
   </div>
   <button v-if="nextOffset !== null" :disabled="searching"
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
@@ -366,7 +366,7 @@ onUnmounted(() => {
     </div>
     <div class="record-info">
       <div>
-        <h3><a :href="'https://open.spotify.com/track/' + current.id">{{ current.name }}</a></h3>
+        <h3>{{ current.name }}</h3>
         <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       </div>
     </div>
@@ -392,7 +392,7 @@ onUnmounted(() => {
 </template>
 <style scoped>
 .naila-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.naila-shell h1{font-size:2rem;font-weight:bold}.naila-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.naila-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
-.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.naila-shell button:focus-visible,.naila-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.naila-shell button:disabled{opacity:.5}.track a{color:inherit;text-decoration:underline}
+.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.naila-shell button:focus-visible,.naila-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.naila-shell button:disabled{opacity:.5}.track-title{color:inherit;font-weight:600}
 .now-playing { margin: 24px auto; max-width: 440px; text-align: center; }
 .music-nav { display: flex; justify-content: center; background: #100b19; border-top: 1px solid #5b4276; }
 .music-nav button[aria-pressed="false"] { background: transparent; }
