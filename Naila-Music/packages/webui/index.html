@@ -1,62 +1,16 @@
 <!doctype html>
-<html class="h-screen" data-theme="dark" dir="ltr" lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<script>
-			// Derives mount prefix (e.g. reverse proxy subfolder) from URL before first
-			// known route segment. Used as <base> and location.base. Segments are auto-injected
-			// by route-segments plugin in vite.config.mts.
-			var known = [];
-			var segments = window.location.pathname.split("/");
-			var base = null;
-			for (var i = 1; i < segments.length; i++) {
-				if (known.indexOf(segments[i]) !== -1) {
-					base = segments.slice(0, i).join("/") + "/";
-					break;
-				}
-			}
-			if (base === null) {
-				base =
-					window.location.pathname.slice(-1) === "/"
-						? window.location.pathname
-						: window.location.pathname + "/";
-			}
-			base = base.replace(/[^\/A-Za-z0-9._~!$&'()*+,;=:@%-]/g, "");
-			window.location.base = base;
-			document.write('<base href="' + base + '">');
-		</script>
-		<title>Naila Music</title>
-		<meta name="apple-mobile-web-app-title" content="Naila Music" />
-		<meta name="apple-mobile-web-app-capable" content="yes" />
-		<meta name="theme-color" content="#101016" />
-		<link rel="apple-touch-icon" href="naila-touch.png" />
-		<link rel="manifest" href="naila.webmanifest" />
-		<link rel="icon" type="image/svg+xml" href="naila-icon.svg" />
-		<meta
-			content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=0, viewport-fit=cover"
-			name="viewport"
-		/>
-		<style>
-			body {
-				background: #101016;
-				color: hsl(0, 0%, 93%);
-			}
-		</style>
-		<script>
-			if (localStorage.getItem("deemix-selectedTheme")) {
-				document.documentElement.setAttribute(
-					"data-theme",
-					localStorage.getItem("deemix-selectedTheme")
-				);
-			}
-		</script>
-	</head>
-
-	<body
-		class="bg-background-main text-foreground h-full w-full overflow-hidden bg-[hsl(240deg,10%,8%)] font-sans"
-	>
-		<div id="app"></div>
-	</body>
-
-	<script type="module" src="/src/client/main.ts"></script>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<script>var known = []; window.location.base = "/";</script>
+<base href="/">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#201331">
+<meta name="apple-mobile-web-app-title" content="Naila Music">
+<link rel="apple-touch-icon" href="/naila-touch.png">
+<link rel="icon" href="/naila-icon.svg" type="image/svg+xml">
+<title>Naila Music</title>
+<style>body{margin:0;background:#201331;color:#f5efff;min-height:100vh;overflow-y:auto}</style>
+</head>
+<body><div id="app"></div><script type="module" src="/src/client/main.ts"></script></body>
 </html>
