@@ -1,0 +1,18 @@
+name: Spotify validation
+on:
+  push:
+    branches: [spotify-only-migration]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Naila-Music/Dockerfile.render -t naila-spotify .
+      - run: |
+          docker run -d --name naila -p 10000:10000 -e NAILA_HTTP_USER=test -e NAILA_HTTP_PASSWORD=test-only naila-spotify
+          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://localhost:10000/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:10000/)" = 401
+          curl -fsS -u test:test-only http://localhost:10000/ | grep 'Naila Music'
+          curl -fsS -u test:test-only http://localhost:10000/spotify/callback | grep 'Naila Music'
+      - if: always()
+        run: docker logs naila || true
