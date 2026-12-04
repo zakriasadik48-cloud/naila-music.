@@ -355,9 +355,6 @@ onUnmounted(() => {
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
     {{ activeType === "playlist" ? "Plus de playlists" : "Plus de morceaux" }}
   </button>
-  <a v-if="tracks.length" class="source" href="https://open.spotify.com/" aria-label="Source du catalogue : Spotify">
-    <img src="https://storage.googleapis.com/pr-newsroom-wp/1/2023/05/Spotify_Primary_Logo_RGB_White.png" width="21" height="21" alt="">
-  </a>
 </section>
 </div>
 <section v-show="view === 'lecteur'" class="now-playing">
@@ -369,7 +366,7 @@ onUnmounted(() => {
     </div>
     <div class="record-info">
       <div>
-        <h3>{{ current.name }}</h3>
+        <h3><a :href="'https://open.spotify.com/track/' + current.id">{{ current.name }}</a></h3>
         <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       </div>
     </div>
@@ -377,9 +374,6 @@ onUnmounted(() => {
       <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
       {{ paused ? "Reprendre" : "Mettre en pause" }}
     </button>
-    <a class="source" :href="'https://open.spotify.com/track/' + current.id" aria-label="Source du morceau : Spotify">
-      <img src="https://storage.googleapis.com/pr-newsroom-wp/1/2023/05/Spotify_Primary_Logo_RGB_White.png" width="21" height="21" alt="">
-    </a>
   </template>
   <p v-else>Choisis un morceau dans Explorer.</p>
 </section>
@@ -434,14 +428,6 @@ onUnmounted(() => {
 .record-info { margin: 22px 0; }
 .record-info h3 { font-size: clamp(1.35rem, 5vw, 2rem); line-height: 1.2; font-weight: 700; }
 .record-info p { margin-top: 6px; color: #d7c6ec; }
-.source {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin: 12px 0 0 auto;
-}
-.source img { display: block; width: 21px; height: 21px; object-fit: contain; }
 .naila-shell .play-control {
   display: flex;
   align-items: center;
