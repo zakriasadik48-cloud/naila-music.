@@ -581,7 +581,7 @@ function initializePlayer() {
   status.value = "Appuie sur Reprendre dans le lecteur pour lancer la lecture.";
  });
  for(const event of ["initialization_error","authentication_error","account_error","playback_error"]) player.addListener(event,({message}:any)=>{status.value=message;});
- player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";});
+ player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";}).catch(()=>{status.value="Connexion au lecteur impossible. Vérifie ta connexion et reconnecte Spotify.";});
 }
 async function search(term: string, label = term, offset = 0, type: SearchType = "track", artist: string | null = null, recent = false) {
  const cleaned = term.trim();
