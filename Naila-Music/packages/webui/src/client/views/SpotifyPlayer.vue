@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
+import { useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte musical.");
@@ -133,13 +134,15 @@ function submitSearch() {
  selectedArtist.value = null;
  void search(query.value);
 }
-const view = ref<"explorer" | "lecteur">("explorer");
-let explorerScroll = 0;
-function selectView(nextView: "explorer" | "lecteur") {
+type View = "explorer" | "favoris" | "lecteur";
+const view = ref<View>("explorer");
+const viewScroll = { explorer: 0, favoris: 0 };
+const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
+function selectView(nextView: View) {
  if (view.value === nextView) return;
- if (view.value === "explorer") explorerScroll = window.scrollY;
+ if (view.value !== "lecteur") viewScroll[view.value] = window.scrollY;
  view.value = nextView;
- void nextTick(() => window.scrollTo({ top: nextView === "explorer" ? explorerScroll : 0 }));
+ void nextTick(() => window.scrollTo({ top: nextView === "lecteur" ? 0 : viewScroll[nextView] }));
 }
 const paused = ref(true);
 const cover = ref("");
@@ -275,6 +278,7 @@ async function access() {
  const restored = await refreshing;
  if (restored) return restored;
  connected.value = false;
+ loadFavorites(undefined);
  ready.value = false;
  player?.disconnect();
  player = undefined;
@@ -388,9 +392,9 @@ async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: s
  }
 }
 
-async function play(item: QueuedTrack, playlist = false) {
+async function play(item: QueuedTrack, playlist = false, source: readonly QueuedTrack[] = tracks.value) {
  const queue = playlist ? [] : Array.from(new Map<string, QueuedTrack>(
-  tracks.value
+  source
    .filter((track: QueuedTrack) => track?.uri?.startsWith("spotify:track:") && track.is_playable !== false)
    .map((track: QueuedTrack) => [track.uri, { uri: track.uri, name: track.name }]),
  ).values());
@@ -403,6 +407,10 @@ async function play(item: QueuedTrack, playlist = false) {
   resultQueue.value = index < 0 && !playlist ? [{ uri: item.uri, name: item.name }] : queue;
   selectView("lecteur");
  }, "Impossible de lancer la lecture. Réessaie.");
+}
+
+function playFavorite(item: FavoriteTrack) {
+ return play(item, false, favorites.value);
 }
 
 async function changeTrack(direction: "previous" | "next") {
@@ -426,7 +434,8 @@ async function toggle() {
  await runPlaybackAction(() => player.togglePlay(), "Impossible de modifier la lecture.");
 }
 async function openPlayer() {
- await api("me");
+ const profile = await api("me");
+ loadFavorites(profile?.id);
  connected.value = true;
  status.value = "Préparation du lecteur…";
  if (sdkWindow.Spotify) return initializePlayer();
@@ -486,10 +495,17 @@ onUnmounted(() => {
   <h1>Naila Music</h1>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
+<p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
 <template v-else>
-<div v-show="view === 'explorer'">
-<form class="search-form" role="search" @submit.prevent="submitSearch"><input v-model="query" placeholder="Titre ou artiste" aria-label="Rechercher un titre ou un artiste"/><button>Rechercher</button></form>
+<div v-show="view === 'explorer'" class="explore-page">
+<form class="search-form" role="search" @submit.prevent="submitSearch">
+  <label class="search-field">
+    <span class="search-icon" aria-hidden="true"></span>
+    <input v-model="query" type="search" enterkeyhint="search" placeholder="Titre ou artiste" aria-label="Rechercher un titre ou un artiste">
+  </label>
+  <button type="submit">Rechercher</button>
+</form>
 <section class="discover" aria-labelledby="category-title">
   <h2 id="category-title">Catégories musicales</h2>
   <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
@@ -518,7 +534,19 @@ onUnmounted(() => {
       <p class="track-title">{{ track.name }}</p>
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
     </div>
-    <button :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist')">Lire</button>
+    <div class="track-actions">
+      <button class="track-play" type="button" :aria-label="'Lire ' + track.name"
+        :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist')">
+        <span aria-hidden="true"></span>
+      </button>
+      <template v-if="activeType !== 'playlist'">
+        <button class="favorite-button" type="button" :aria-pressed="isFavorite(track)"
+          :aria-label="'Favori : ' + track.name"
+          @click="toggleFavorite(track)">
+          <span aria-hidden="true">{{ isFavorite(track) ? "♥" : "♡" }}</span>
+        </button>
+      </template>
+    </div>
   </div>
   <button class="more-results" v-if="nextOffset !== null" :disabled="searching"
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
@@ -535,8 +563,15 @@ onUnmounted(() => {
     </div>
 
     <header class="record-info">
-      <h3>{{ current.name }}</h3>
-      <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      <div>
+        <h3>{{ current.name }}</h3>
+        <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      </div>
+      <button class="favorite-button" type="button" :aria-pressed="isFavorite(current)"
+        :aria-label="'Favori : ' + current.name"
+        @click="toggleFavorite(current)">
+        <span aria-hidden="true">{{ isFavorite(current) ? "♥" : "♡" }}</span>
+      </button>
     </header>
 
     <div class="player-controls">
@@ -593,10 +628,58 @@ onUnmounted(() => {
     <button type="button" @click="selectView('explorer')">Explorer</button>
   </div>
 </section>
+<section v-show="view === 'favoris'" class="favorites-page" aria-labelledby="favorites-title">
+  <header class="favorites-heading">
+    <div>
+      <h2 id="favorites-title">Favoris</h2>
+      <p v-if="favorites.length">{{ favorites.length }} {{ favorites.length === 1 ? "morceau" : "morceaux" }}</p>
+    </div>
+    <button v-if="favorites.length" class="play-favorites" type="button" aria-label="Lire tous mes favoris"
+      :disabled="!ready || playbackPending" @click="playFavorite(favorites[0])">
+      Tout lire
+    </button>
+  </header>
+  <div v-if="!favorites.length" class="favorites-empty">
+    <span aria-hidden="true">♡</span>
+    <p>Aucun morceau favori.</p>
+    <button type="button" @click="selectView('explorer')">Explorer les morceaux</button>
+  </div>
+  <ul v-else class="favorites-list">
+    <li v-for="favorite in favorites" :key="favorite.id" class="track">
+      <img v-if="favorite.image" :src="favorite.image" alt="" loading="lazy">
+      <span v-else class="track-art-placeholder" aria-hidden="true"></span>
+      <div>
+        <p class="track-title">{{ favorite.name }}</p>
+        <p>{{ favorite.artists.join(", ") }}</p>
+      </div>
+      <div class="track-actions">
+        <button class="track-play" type="button" :aria-label="'Lire ' + favorite.name"
+          :disabled="!ready || playbackPending" @click="playFavorite(favorite)">
+          <span aria-hidden="true"></span>
+        </button>
+        <button class="favorite-button" type="button" :aria-pressed="isFavorite(favorite)"
+          :aria-label="'Favori : ' + favorite.name"
+          @click="toggleFavorite(favorite)">
+          <span aria-hidden="true">{{ isFavorite(favorite) ? "♥" : "♡" }}</span>
+        </button>
+      </div>
+    </li>
+  </ul>
+</section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner">
-  <button :aria-pressed="view === 'explorer'" @click="selectView('explorer')">Explorer</button>
-  <button :aria-pressed="view === 'lecteur'" @click="selectView('lecteur')">Lecteur</button>
+    <button type="button" :aria-pressed="view === 'explorer'" @click="selectView('explorer')">
+      <span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span>
+      <span>Explorer</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'favoris'" @click="selectView('favoris')">
+      <span class="naila-nav-icon naila-nav-heart" aria-hidden="true">♡</span>
+      <span>Favoris</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'lecteur'" @click="selectView('lecteur')">
+      <span class="naila-nav-icon naila-nav-player" aria-hidden="true"></span>
+      <span>Lecteur</span>
+    </button>
   </div>
 </nav>
 </template>
@@ -980,5 +1063,187 @@ onUnmounted(() => {
   .genres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .track { grid-template-columns: 52px minmax(0, 1fr) auto; }
   .track img, .track-art-placeholder { width: 52px; height: 52px; }
+}
+.naila-shell {
+  background:
+    radial-gradient(ellipse at 86% 0, #3c2353, transparent 35rem),
+    radial-gradient(ellipse at 0 42%, #22142d, transparent 30rem),
+    #110d18;
+}
+.brand {
+  gap: 13px;
+  padding-block: 4px 20px;
+}
+.brand img {
+  border-radius: 12px;
+  box-shadow: 0 8px 18px #09060d70;
+}
+.brand h1 {
+  font-size: clamp(1.75rem, 6vw, 2.45rem);
+  font-weight: 780;
+}
+.naila-shell .search-form {
+  padding: 5px;
+  border: 1px solid #543b68;
+  border-radius: 17px;
+  background: #1d1429;
+  box-shadow: 0 7px 20px #0e0a1560;
+}
+.search-field {
+  position: relative;
+  min-width: 0;
+}
+.naila-shell .search-field input {
+  min-height: 44px;
+  padding: 8px 7px 8px 33px;
+  border: 0;
+  background: transparent;
+}
+.search-icon, .naila-nav-explore {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.search-icon::after, .naila-nav-explore::after {
+  position: absolute;
+  right: -5px;
+  bottom: -3px;
+  width: 6px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+.search-icon {
+  position: absolute;
+  top: 14px;
+  left: 10px;
+  color: var(--naila-muted);
+  pointer-events: none;
+}
+.naila-shell .search-form button { padding-inline: 12px; }
+.discover details { background: #1b1426; }
+.discover details[open] { border-color: #543b68; }
+.discover summary { padding-inline: 14px; }
+.naila-shell .genres button {
+  min-height: 52px;
+  background: linear-gradient(140deg, #362349, #261a34);
+}
+.naila-shell .search-results h2 { overflow-wrap: anywhere; }
+.track-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.naila-shell .favorite-button, .naila-shell .track-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #4d3a61;
+  border-radius: 12px;
+  color: var(--naila-accent);
+  background: #21172e;
+}
+.naila-shell .favorite-button span {
+  font-family: system-ui, sans-serif;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.naila-shell .favorite-button[aria-pressed="true"] {
+  border-color: #9474b1;
+  background: #36234a;
+}
+.track-play span, .naila-nav-player {
+  display: block;
+  width: 12px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.record-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+.favorites-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+.favorites-heading h2 { margin: 0; }
+.favorites-heading p {
+  margin: 4px 0 0;
+  color: var(--naila-muted);
+  font-size: .88rem;
+}
+.naila-shell .play-favorites {
+  color: var(--naila-ink);
+  background: var(--naila-accent);
+}
+.favorites-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.favorites-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--naila-line);
+  border-radius: 17px;
+  background: linear-gradient(145deg, #2b1d3c, var(--naila-surface));
+}
+.favorites-empty > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #593f72;
+  border-radius: 12px;
+  color: var(--naila-accent);
+  font-family: system-ui, sans-serif;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.favorites-empty > p { margin: 0; }
+.naila-shell .favorites-empty button {
+  color: var(--naila-ink);
+  background: var(--naila-accent);
+}
+.music-nav-inner {
+  width: min(100%, 520px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.naila-shell .music-nav button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 53px;
+  padding: 4px;
+  font-size: .8rem;
+}
+.naila-nav-icon { align-self: center; }
+.naila-nav-heart { font: 1.3rem / 1 system-ui, sans-serif; }
+.naila-shell .music-nav button[aria-pressed="true"] {
+  color: #f3e5ff;
+  background: #332144;
+}
+@media (hover: hover) {
+  .naila-shell .track-play:hover, .naila-shell .favorite-button:hover {
+    border-color: var(--naila-accent);
+  }
 }
 </style>
