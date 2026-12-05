@@ -2178,4 +2178,40 @@ onUnmounted(() => {
 .naila-shell .mix-preference-grid button span { color:var(--naila-accent); flex:none; }
 .naila-shell .mix-finish { width:100%; background:var(--naila-accent); color:var(--naila-ink); }
 .mix-personal-genres { margin-top:12px; }
+
+/* Mobile density: preserve touch targets, safe areas and 16px search input. */
+@media (max-width: 639px) {
+  .naila-shell {
+    padding-top: max(10px, env(safe-area-inset-top));
+    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .naila-shell.has-mini-player { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .brand { gap: 8px; padding-block: 0 10px; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; }
+  .brand h1 { font-size: clamp(1.15rem, 5vw, 1.375rem); line-height: 1.2; }
+  .naila-shell h2 { font-size: 1.125rem; margin-bottom: 8px; }
+  .home-section-heading h2 { margin: 0; }
+  .player-status { margin-bottom: 10px; padding: 7px 9px; }
+  .naila-shell .search-form { padding: 3px; gap: 4px; border-radius: 13px; }
+  .naila-shell .search-form button { min-height: 44px; padding-inline: 9px; font-size: .85rem; }
+  .naila-shell .search-form input { min-height: 44px; font-size: 16px; }
+  .discover { margin-block: 16px; }
+  .home-section { margin-top: 12px; }
+  .home-page .home-hero { gap: 6px; }
+  .naila-shell .home-feature { min-height: 94px; padding: 9px; gap: 3px; }
+  .home-feature svg { width: 22px; height: 22px; margin-bottom: 1px; }
+  .home-genres { gap: 6px; }
+  .naila-shell .home-genres button { min-height: 52px; padding: 6px 8px; }
+  .naila-shell .home-shortcuts button { min-height: 50px; }
+  .mix-personal { margin-block: 12px 16px; padding: 10px; }
+  .music-dock .music-nav { padding-block: 3px calc(3px + env(safe-area-inset-bottom)); }
+  .naila-shell .premium-nav button { height: 48px; min-height: 48px; grid-template-rows: 24px 14px; gap: 2px; padding: 2px 0; }
+  .premium-nav-icon { height: 24px; width: 36px; }
+  .premium-nav-icon svg { width: 22px; height: 22px; }
+  .premium-nav-label { line-height: 14px; }
+  .mini-player { padding-block: 3px; }
+  .naila-shell .mini-track { padding-block: 2px; }
+  .mini-track img { width: 40px; height: 40px; }
+}
 </style>

@@ -1,7 +1,7 @@
 name: Spotify validation
 on:
   push:
-    branches: [spotify-only-migration]
+    branches: [spotify-only-migration, naila-premium-compact-mobile]
 jobs:
   build:
     runs-on: ubuntu-latest
