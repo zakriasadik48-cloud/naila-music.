@@ -119,6 +119,7 @@ const selectedDiscovery = ref("");
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
 const resultsSection = ref<HTMLElement | null>(null);
+const categoriesSection = ref<HTMLElement | null>(null);
 const searchError = ref("");
 const searching = ref(false);
 const nextOffset = ref<number | null>(null);
@@ -164,6 +165,10 @@ function selectView(nextView: View) {
  if (view.value !== "lecteur") viewScroll[view.value] = window.scrollY;
  view.value = nextView;
  void nextTick(() => window.scrollTo({ top: nextView === "lecteur" ? 0 : viewScroll[nextView] }));
+}
+function openCategories() {
+ selectView("explorer");
+ void nextTick(() => categoriesSection.value?.scrollIntoView({ block: "start" }));
 }
 const paused = ref(true);
 const cover = ref("");
@@ -721,7 +726,7 @@ onUnmounted(() => {
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
   <div class="home-hero">
-    <button class="home-feature home-feature-culture" type="button" @click="selectView('explorer')">
+    <button class="home-feature home-feature-culture" type="button" @click="openCategories">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg>
       <strong>Scènes du Maghreb</strong><span>Explorez les cultures</span>
     </button>
@@ -731,7 +736,7 @@ onUnmounted(() => {
     </button>
   </div>
   <section class="home-section" aria-labelledby="home-genres">
-    <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="selectView('explorer')">Tout voir</button></header>
+    <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="openCategories">Tout voir</button></header>
     <div class="home-genres">
       <button v-for="(category, index) in homeGenres" :key="category.label" type="button" :class="'home-genre-' + index" @click="selectView('explorer'); browseGenre(category)">
         <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}</strong>
@@ -775,14 +780,16 @@ onUnmounted(() => {
     </button>
   </div>
 </section>
-<section class="discover" aria-labelledby="category-title">
-  <h2 id="category-title">Catégories musicales</h2>
+<section ref="categoriesSection" class="discover category-browser" aria-labelledby="category-title">
+  <h2 id="category-title">Tous les univers</h2>
+  <p class="category-intro">Choisis une famille musicale, puis un genre.</p>
   <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
-    <summary>{{ group.label }}</summary>
+    <summary><span class="category-heading">{{ group.label }}</span><span class="category-count">{{ group.items.length }}</span></summary>
     <div class="genres">
-      <button v-for="category in group.items" :key="category.label"
+      <button v-for="(category, genreIndex) in group.items" :key="category.label" type="button"
+        :class="'category-tone-' + (genreIndex % 6)"
         :aria-pressed="selectedCategory?.label === category.label"
-        @click="browseGenre(category)">{{ category.label }}</button>
+        @click="browseGenre(category)"><span class="category-note" aria-hidden="true">♫</span><span>{{ category.label }}</span></button>
     </div>
   </details>
 </section>
@@ -1899,4 +1906,24 @@ onUnmounted(() => {
 .naila-shell .home-shortcuts button { display:grid; justify-items:center; gap:3px; min-width:0; min-height:58px; padding:6px 2px; font-size:.75rem; border:1px solid var(--naila-line); }
 .home-shortcuts span { color:var(--naila-accent); font-size:1.2rem; }
 @media(min-width:640px) { .home-genres { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+.category-browser { scroll-margin-block-start: 16px; }
+.category-intro { color:var(--naila-muted); font-size:.85rem; margin:0 0 12px; }
+.category-browser details { margin-top:8px; }
+.category-browser summary { display:flex; align-items:center; gap:9px; min-height:44px; padding:8px 12px; box-sizing:border-box; list-style:none; font-size:.92rem; }
+.category-browser summary::-webkit-details-marker { display:none; }
+.category-browser summary::before { content:""; width:7px; height:7px; flex:none; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(-45deg); }
+.category-browser details[open] > summary::before { transform:rotate(45deg); }
+.category-heading { flex:1; min-width:0; }
+.category-count { font-size:.75rem; color:var(--naila-muted); font-variant-numeric:tabular-nums; }
+.category-browser .genres { gap:6px; padding-inline:8px; }
+.naila-shell .category-browser .genres button { display:flex; align-items:center; gap:7px; min-height:44px; min-width:0; padding:7px 8px; text-align:left; font-size:.8rem; line-height:1.25; border:1px solid #ffffff25; overflow-wrap:anywhere; }
+.category-note { color:#f6d9ba; flex:none; font-size:.95rem; }
+.naila-shell .category-browser .genres .category-tone-0 { background:#563447; }
+.naila-shell .category-browser .genres .category-tone-1 { background:#59412e; }
+.naila-shell .category-browser .genres .category-tone-2 { background:#344c49; }
+.naila-shell .category-browser .genres .category-tone-3 { background:#3d4160; }
+.naila-shell .category-browser .genres .category-tone-4 { background:#4d3e61; }
+.naila-shell .category-browser .genres .category-tone-5 { background:#53404b; }
+.naila-shell .category-browser .genres button[aria-pressed="true"] { border-color:#f6d9ba; box-shadow:inset 0 0 0 1px #f6d9ba; }
 </style>
