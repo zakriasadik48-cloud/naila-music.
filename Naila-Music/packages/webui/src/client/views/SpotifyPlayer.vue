@@ -55,8 +55,8 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Opéra", query: "opera" },
   { label: "Gospel" },
   { label: "Chanson française", query: "chanson" },
-  { label: "Variété française", query: "french pop" },
-  { label: "Rap français", query: "french hip hop" },
+  { label: "Variété française", artists: ["Louane","Vianney","Clara Luciani","Julien Doré","Florent Pagny","Patrick Bruel","Jean-Jacques Goldman","Francis Cabrel","Zaz","Zaho de Sagazan"] },
+  { label: "Rap français", artists: ["Ninho","Jul","SCH","Niska","Gazo","Orelsan","Nekfeu","Soprano","Gims","Kaaris","Booba"] },
   { label: "K-pop" },
   { label: "J-pop" },
  ] },
@@ -118,18 +118,47 @@ function isRecent(track: any) {
  cutoff.setUTCDate(cutoff.getUTCDate() - 90);
  return date >= cutoff.toISOString().slice(0, 10) && date <= new Date().toISOString().slice(0, 10);
 }
-function browseRecent(category: Category) {
+function recentYearFilter() {
+ const year = new Date().getUTCFullYear();
+ const cutoff = new Date();
+ cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+ const startYear = cutoff.getUTCFullYear();
+ return "year:" + (startYear === year ? String(year) : startYear + "-" + year);
+}
+async function browseRecent(category: Category) {
+ rememberResultsOrigin();
  selectView("explorer");
  selectedDiscovery.value = "";
  selectedCategory.value = category;
  selectedArtist.value = null;
  query.value = category.label;
- const year = new Date().getUTCFullYear();
- const cutoff = new Date();
- cutoff.setUTCDate(cutoff.getUTCDate() - 90);
- const startYear = cutoff.getUTCFullYear();
- const years = startYear === year ? String(year) : startYear + "-" + year;
- void search('genre:"' + (category.query ?? category.label) + '" year:' + years, "Sorties récentes · " + category.label, 0, "track", null, true);
+ const version = ++searchVersion;
+ recentReleases.value = true;
+ activeType = "track";
+ activeArtist = null;
+ searchLabel.value = "Sorties récentes · " + category.label;
+ tracks.value = [];
+ nextOffset.value = null;
+ searchError.value = "";
+ searching.value = true;
+ void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
+ const artists = (category.artists ?? []).slice(0, 4);
+ const results = await Promise.allSettled(artists.map(async artist => {
+  const params = new URLSearchParams({ q: 'artist:"' + artist + '" ' + recentYearFilter(), type: "track", limit: "10" });
+  const result = await api("search?" + params);
+  return (result?.tracks?.items ?? []).filter((item: any) => item?.id && item.uri && item.external_urls?.spotify
+   && item.is_playable !== false && isRecent(item)
+   && item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)));
+ }));
+ if (version !== searchVersion) return;
+ const seen = new Set<string>();
+ tracks.value = results.flatMap(result => result.status === "fulfilled" ? result.value : []).filter((item: any) => {
+  if (seen.has(item.id)) return false;
+  seen.add(item.id);
+  return true;
+ }).sort((a: any, b: any) => recentDate(b).localeCompare(recentDate(a)));
+ if (results.some(result => result.status === "rejected")) searchError.value = tracks.value.length ? "Certaines recherches ont échoué. Choisis un artiste pour réessayer." : "Les sorties sont momentanément indisponibles. Choisis un artiste pour réessayer.";
+ searching.value = false;
 }
 const discoverySelections = [
  { name: "Les classiques du raï", artists: "Cheb Hasni · Cheikha Rimitti · Khaled", tracks: [
@@ -158,9 +187,11 @@ const selectedArtist = ref<string | null>(null);
 const artistKey = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 function browseArtist(artist: string) {
  selectedArtist.value = artist;
- void search('artist:"' + artist + '"', selectedCategory.value?.label ?? artist, 0, "track", artist);
+ const recent = recentReleases.value;
+ void search('artist:"' + artist + '"' + (recent ? " " + recentYearFilter() : ""), (recent ? "Sorties récentes · " : "") + (selectedCategory.value?.label ? selectedCategory.value.label + " · " : "") + artist, 0, "track", artist, recent);
 }
 function browseGenre(category: Category) {
+ recentReleases.value = false;
  selectedDiscovery.value = "";
  selectedCategory.value = category;
  query.value = category.label;
@@ -175,6 +206,7 @@ function browseGenre(category: Category) {
 }
 function submitSearch() {
  if (!query.value.trim()) return;
+ resultsOrigin.value = "explorer";
  selectedDiscovery.value = "";
  selectedCategory.value = null;
  selectedArtist.value = null;
@@ -182,6 +214,27 @@ function submitSearch() {
 }
 type View = "accueil" | "explorer" | "univers" | "favoris" | "lecteur";
 const view = ref<View>("accueil");
+const resultsOrigin = ref<"accueil" | "univers" | "explorer">("explorer");
+function rememberResultsOrigin() {
+ if (view.value === "accueil" || view.value === "univers") resultsOrigin.value = view.value;
+ else resultsOrigin.value = "explorer";
+}
+function returnFromResults() {
+ searchVersion++;
+ searching.value = false;
+ searchError.value = "";
+ searchLabel.value = "";
+ tracks.value = [];
+ nextOffset.value = null;
+ selectedCategory.value = null;
+ selectedDiscovery.value = "";
+ selectedArtist.value = null;
+ recentReleases.value = false;
+ query.value = "";
+ const origin = resultsOrigin.value;
+ if (origin === "explorer") openCategories();
+ else selectView(origin);
+}
 const viewScroll = { accueil: 0, explorer: 0, univers: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
 const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack } = useMusicLibrary();
@@ -200,6 +253,7 @@ function openCategories(group: string | null = null) {
  void nextTick(() => window.scrollTo({ top: 0 }));
 }
 function chooseCategory(category: Category) {
+ rememberResultsOrigin();
  selectView("explorer");
  browseGenre(category);
 }
@@ -429,7 +483,7 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   if (version !== searchVersion) return;
   const seen = new Set(tracks.value.map(track => track.id));
   const page = result.items.filter((item: any) =>
-   item?.id && item.uri && item.external_urls?.spotify && !seen.has(item.id)
+   item?.id && item.uri && item.external_urls?.spotify && !seen.has(item.id) && item.is_playable !== false
    && (!artist || item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)))
    && (!recent || isRecent(item))
   );
@@ -767,7 +821,7 @@ onUnmounted(() => {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg>
       <strong>Scènes du Maghreb</strong><span>Explorez les cultures</span>
     </button>
-    <button class="home-feature home-feature-selection" type="button" @click="selectView('explorer'); openDiscovery(discoverySelections[0])">
+    <button class="home-feature home-feature-selection" type="button" @click="rememberResultsOrigin(); selectView('explorer'); openDiscovery(discoverySelections[0])">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg>
       <strong>Sélections Naila</strong><span>Les classiques du raï</span>
     </button>
@@ -775,7 +829,7 @@ onUnmounted(() => {
   <section class="home-section" aria-labelledby="home-genres">
     <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="openCategories()">Tout voir</button></header>
     <div class="home-genres">
-      <button v-for="(category, index) in homeGenres" :key="category.label" type="button" :class="'home-genre-' + index" @click="selectView('explorer'); browseGenre(category)">
+      <button v-for="(category, index) in homeGenres" :key="category.label" type="button" :class="'home-genre-' + index" @click="chooseCategory(category)">
         <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}</strong>
       </button>
     </div>
@@ -848,8 +902,10 @@ onUnmounted(() => {
   <button class="explore-universe-link" type="button" @click="openCategories()">Voir tous les univers <span aria-hidden="true">→</span></button>
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
+  <button class="results-back" type="button" @click="returnFromResults">← Retour aux catégories</button>
   <h2 id="result-title">{{ searchLabel }}</h2>
-  <p v-if="recentReleases" class="category-intro">Sorties datées des 90 derniers jours parmi les résultats trouvés. La liste n’est pas exhaustive.</p>
+  <p v-if="recentReleases" class="category-intro">Sorties datées des 90 derniers jours, parmi les artistes proposés. Choisis un artiste pour élargir la recherche. Liste non exhaustive.</p>
+  <p v-if="selectedCategory?.artists" class="category-intro">Artistes de la sélection Naila — choisis un artiste pour afficher ses titres.</p>
   <div v-if="selectedCategory?.artists" class="artist-options" aria-label="Artistes de la sélection">
     <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
       :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
@@ -2003,4 +2059,6 @@ onUnmounted(() => {
 .naila-shell .french-release-card { background:#433351; }
 .french-release-card small { display:block; font-size:.72rem; color:#e4d7ed; font-weight:500; margin-top:4px; }
 .release-date { font-size:.76rem; color:var(--naila-muted); }
+
+.naila-shell .results-back { display:inline-flex; align-items:center; min-height:44px; margin:0 0 10px; padding:6px 12px; color:var(--naila-accent); border-color:var(--naila-line); background:var(--naila-surface); font-size:.86rem; }
 </style>
