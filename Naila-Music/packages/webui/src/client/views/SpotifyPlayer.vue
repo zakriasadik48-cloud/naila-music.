@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, onMounted, onUnmounted } from "vue";
+import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte musical.");
@@ -134,8 +134,28 @@ function submitSearch() {
  void search(query.value);
 }
 const view = ref<"explorer" | "lecteur">("explorer");
+let explorerScroll = 0;
+function selectView(nextView: "explorer" | "lecteur") {
+ if (view.value === nextView) return;
+ if (view.value === "explorer") explorerScroll = window.scrollY;
+ view.value = nextView;
+ void nextTick(() => window.scrollTo({ top: nextView === "explorer" ? explorerScroll : 0 }));
+}
 const paused = ref(true);
 const cover = ref("");
+const playbackPending = ref(false);
+const resultQueue = ref<string[]>([]);
+const nativeSkips = ref({ previous: false, next: false });
+const resultIndex = computed(() => {
+ const track = current.value;
+ if (!track) return -1;
+ return resultQueue.value.findIndex(uri => uri === track.uri || uri === track.linked_from?.uri);
+});
+const canGoPrevious = computed(() => resultIndex.value >= 0
+ ? resultIndex.value > 0
+ : nativeSkips.value.previous);
+const canGoNext = computed(() => nativeSkips.value.next
+ || (resultIndex.value >= 0 && resultIndex.value + 1 < resultQueue.value.length));
 let token = "", expires = 0, player: any, device = "", disposed = false;
 let refreshing: Promise<string> | null = null;
 const sdkWindow = window as any;
@@ -200,9 +220,14 @@ function initializePlayer() {
  player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
  player.addListener("not_ready",()=>{ready.value=false;device="";});
  player.addListener("player_state_changed", (state:any) => {
-  current.value = state?.track_window?.current_track ?? null;
+  const window = state?.track_window;
+  current.value = window?.current_track ?? null;
   cover.value = current.value?.album?.images?.[0]?.url ?? "";
   paused.value = state?.paused ?? true;
+  nativeSkips.value = {
+   previous: Boolean(window?.previous_tracks?.length && !state?.disallows?.skipping_prev),
+   next: Boolean(window?.next_tracks?.length && !state?.disallows?.skipping_next),
+  };
  });
  player.addListener("autoplay_failed", () => {
   status.value = "Appuie sur Reprendre dans le lecteur pour lancer la lecture.";
@@ -246,10 +271,67 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   if (version === searchVersion) searching.value = false;
  }
 }
-async function play(track:any, playlist = false) {
- try { if(!ready.value)throw Error("Lecteur non disponible."); await player.activateElement(); await api("me/player/play?device_id="+encodeURIComponent(device),{method:"PUT",body:JSON.stringify(playlist ? {context_uri:track.uri} : {uris:[track.uri]})}); view.value = "lecteur"; } catch(e:any){status.value=e.message;}
+const playbackBatchSize = 50;
+
+async function startPlayback(selection: { uris: string[] } | { context_uri: string }) {
+ if (!device) throw Error("Le lecteur est indisponible.");
+ await api("me/player/play?device_id=" + encodeURIComponent(device), {
+  method: "PUT",
+  body: JSON.stringify(selection),
+ });
 }
-async function toggle(){try{await player.activateElement();await player.togglePlay();}catch(e:any){status.value=e.message;}}
+
+async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: string) {
+ if (!ready.value || !player || playbackPending.value) return;
+ playbackPending.value = true;
+ status.value = "Lecteur prêt.";
+ try {
+  await player.activateElement();
+  await action();
+ } catch {
+  status.value = errorMessage;
+ } finally {
+  playbackPending.value = false;
+ }
+}
+
+async function play(item: { uri: string }, playlist = false) {
+ const queue = playlist ? [] : Array.from(new Set<string>(
+  tracks.value
+   .filter(track => track?.uri?.startsWith("spotify:track:") && track.is_playable !== false)
+   .map(track => track.uri),
+ ));
+ const index = queue.indexOf(item.uri);
+ await runPlaybackAction(async () => {
+  const selection = playlist
+   ? { context_uri: item.uri }
+   : { uris: index < 0 ? [item.uri] : queue.slice(index, index + playbackBatchSize) };
+  await startPlayback(selection);
+  resultQueue.value = index < 0 && !playlist ? [item.uri] : queue;
+  selectView("lecteur");
+ }, "Impossible de lancer la lecture. Réessaie.");
+}
+
+async function changeTrack(direction: "previous" | "next") {
+ const previous = direction === "previous";
+ if (!(previous ? canGoPrevious.value : canGoNext.value)) return;
+ const index = resultIndex.value;
+ const queue = resultQueue.value;
+ await runPlaybackAction(async () => {
+  if (index >= 0) {
+   const target = index + (previous ? -1 : 1);
+   if (queue[target]) {
+    await startPlayback({ uris: queue.slice(target, target + playbackBatchSize) });
+    return;
+   }
+  }
+  await (previous ? player.previousTrack() : player.nextTrack());
+ }, previous ? "Impossible de lancer le morceau précédent." : "Impossible de passer au morceau suivant.");
+}
+
+async function toggle() {
+ await runPlaybackAction(() => player.togglePlay(), "Impossible de modifier la lecture.");
+}
 async function openPlayer() {
  await api("me");
  connected.value = true;
@@ -313,15 +395,16 @@ onUnmounted(() => {
 </script>
 <template>
 <main class="naila-shell">
+<div class="naila-content">
 <header class="brand">
   <img src="/naila-icon.svg" width="48" height="48" alt="">
   <h1>Naila Music</h1>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
-<button v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
+<button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
 <template v-else>
 <div v-show="view === 'explorer'">
-<form @submit.prevent="submitSearch"><input v-model="query" placeholder="Rechercher un morceau ou un artiste" aria-label="Recherche"/><button>Rechercher</button></form>
+<form class="search-form" role="search" @submit.prevent="submitSearch"><input v-model="query" placeholder="Titre ou artiste" aria-label="Rechercher un titre ou un artiste"/><button>Rechercher</button></form>
 <section class="discover" aria-labelledby="category-title">
   <h2 id="category-title">Catégories musicales</h2>
   <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
@@ -345,13 +428,14 @@ onUnmounted(() => {
   <p v-else-if="!tracks.length">{{ activeType === "playlist" ? "Aucune playlist trouvée." : "Aucun morceau trouvé." }}</p>
   <div v-for="track in tracks" :key="track.id" class="track">
     <img v-if="(track.album?.images ?? track.images)?.[0]" :src="(track.album?.images ?? track.images)[0].url" alt="" loading="lazy">
+    <span v-else class="track-art-placeholder" aria-hidden="true"></span>
     <div>
       <p class="track-title">{{ track.name }}</p>
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
     </div>
-    <button  :disabled="!ready" @click="play(track, activeType === 'playlist')">Lire</button>
+    <button :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist')">Lire</button>
   </div>
-  <button v-if="nextOffset !== null" :disabled="searching"
+  <button class="more-results" v-if="nextOffset !== null" :disabled="searching"
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
     {{ activeType === "playlist" ? "Plus de playlists" : "Plus de morceaux" }}
   </button>
@@ -370,16 +454,31 @@ onUnmounted(() => {
         <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       </div>
     </div>
-    <button class="play-control" :disabled="!ready" @click="toggle">
-      <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
-      {{ paused ? "Reprendre" : "Mettre en pause" }}
-    </button>
+    <div class="transport" role="group" aria-label="Commandes de lecture" :aria-busy="playbackPending">
+      <button class="transport-step" type="button" aria-label="Morceau précédent"
+        :disabled="!ready || playbackPending || !canGoPrevious" @click="changeTrack('previous')">
+        <span aria-hidden="true">⏮</span>
+        <span>Précédent</span>
+      </button>
+      <button class="play-control" type="button" :aria-label="paused ? 'Reprendre' : 'Mettre en pause'"
+        :disabled="!ready || playbackPending" @click="toggle">
+        <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
+        <span>{{ paused ? "Lecture" : "Pause" }}</span>
+      </button>
+      <button class="transport-step" type="button" aria-label="Morceau suivant"
+        :disabled="!ready || playbackPending || !canGoNext" @click="changeTrack('next')">
+        <span aria-hidden="true">⏭</span>
+        <span>Suivant</span>
+      </button>
+    </div>
   </template>
   <p v-else>Choisis un morceau dans Explorer.</p>
 </section>
 <nav class="music-nav" aria-label="Navigation principale">
-  <button :aria-pressed="view === 'explorer'" @click="view = 'explorer'">Explorer</button>
-  <button :aria-pressed="view === 'lecteur'" @click="view = 'lecteur'">Lecteur</button>
+  <div class="music-nav-inner">
+  <button :aria-pressed="view === 'explorer'" @click="selectView('explorer')">Explorer</button>
+  <button :aria-pressed="view === 'lecteur'" @click="selectView('lecteur')">Lecteur</button>
+  </div>
 </nav>
 </template>
 <footer v-if="connected" class="account">
@@ -388,58 +487,273 @@ onUnmounted(() => {
     <button type="button" @click="forgetSpotify">Se déconnecter</button>
   </details>
 </footer>
+</div>
 </main>
 </template>
 <style scoped>
-.naila-shell{max-width:760px;margin:auto;padding:24px 16px 80px;color:#f5efff;background:#201331;min-height:100vh}.naila-shell h1{font-size:2rem;font-weight:bold}.naila-shell button{background:#7951bb;color:white;padding:12px;border-radius:12px;margin:6px;min-height:44px}.naila-shell input{width:100%;padding:12px;font-size:16px;background:#392650;color:white;border-radius:10px}.track{display:flex;align-items:center;gap:12px;padding:12px 0}.track img{width:56px;height:56px;object-fit:cover}.track div{flex:1;min-width:0;overflow-wrap:anywhere}
-.brand{padding:28px 0}.eyebrow{font-size:.72rem;letter-spacing:.15em;color:#c5a9ff}.brand h1{font-size:clamp(2rem,8vw,3rem);line-height:1.2}.brand p{color:#d5c7e9}.discover{margin:24px 0}.discover h2{font-size:1.2rem;font-weight:600}.genres{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.genres button{margin:0;text-align:left;background:linear-gradient(135deg,#54347e,#302044);border:1px solid #73549a;min-height:64px}.naila-shell button:focus-visible,.naila-shell input:focus-visible{outline:2px solid #e1ccff;outline-offset:3px}.naila-shell button:disabled{opacity:.5}.track-title{color:inherit;font-weight:600}
-.now-playing { margin: 24px auto; max-width: 440px; text-align: center; }
-.music-nav { display: flex; justify-content: center; background: #100b19; border-top: 1px solid #5b4276; }
-.music-nav button[aria-pressed="false"] { background: transparent; }
-@media (max-width: 767px) {
-  .music-nav { position: fixed; inset: auto 0 0; z-index: 1; padding-bottom: env(safe-area-inset-bottom); }
-  .naila-shell { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
-}
-.discover details { margin-top: 12px; padding: 12px; border: 1px solid #5b4276; border-radius: 12px; }
-.discover summary { cursor: pointer; min-height: 36px; align-content: center; font-weight: 600; }
-.genres button[aria-pressed="true"] { border-color: #e1ccff; background: #7951bb; }
-.search-results h2 { font-size: 1.3rem; font-weight: 700; }
-.artist-options { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 0; }
-.artist-options button[aria-pressed="false"] { background: #392650; }
-
 .naila-shell {
-  background: radial-gradient(ellipse at 70% 0%, #2f1e46, transparent 38rem), #120e1b;
+  --naila-surface: #161120;
+  --naila-surface-raised: #21172e;
+  --naila-line: #3e3150;
+  --naila-text: #f7f0ff;
+  --naila-muted: #c9b9db;
+  --naila-accent: #d7baff;
+  --naila-ink: #27143d;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    calc(92px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  color: var(--naila-text);
+  background: radial-gradient(ellipse at 75% -5%, #342049, transparent 37rem), #110d18;
 }
-.brand { display: flex; align-items: center; gap: 14px; padding: 18px 0 24px; }
+.naila-content {
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 4px 20px;
+}
 .brand img { flex: none; }
-.brand h1 { font-size: clamp(1.7rem, 6vw, 2.4rem); letter-spacing: -.045em; }
-.player-status { color: #d7c6ec; margin-bottom: 16px; }
-.now-playing { max-width: 470px; text-align: left; }
-.now-playing h2 { margin-bottom: 16px; font-size: 1.15rem; color: #ddcfee; }
+.brand h1 {
+  margin: 0;
+  font-size: clamp(1.7rem, 6vw, 2.45rem);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -.045em;
+}
+.naila-shell :is(button, input, summary) { font: inherit; }
+.naila-shell :is(button, input, summary):focus-visible {
+  outline: 2px solid var(--naila-accent);
+  outline-offset: 3px;
+}
+.naila-shell button {
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--naila-text);
+  background: var(--naila-surface-raised);
+  font-weight: 650;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.naila-shell button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.naila-shell .connect-button,
+.naila-shell .search-form button,
+.naila-shell .play-control {
+  color: var(--naila-ink);
+  background: var(--naila-accent);
+}
+.player-status {
+  overflow-wrap: anywhere;
+  margin-block: 0 16px;
+  padding: 10px 12px;
+  border-inline-start: 2px solid #9876bf;
+  color: var(--naila-muted);
+  background: #21172e;
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+}
+.naila-shell .search-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--naila-line);
+  border-radius: 12px;
+  color: var(--naila-text);
+  background: var(--naila-surface);
+  font-size: 16px;
+}
+.search-form input::placeholder { color: var(--naila-muted); }
+.discover { margin-block: 26px; }
+.naila-shell h2 {
+  margin: 0 0 13px;
+  font-size: clamp(1.2rem, 4vw, 1.45rem);
+  font-weight: 720;
+  line-height: 1.2;
+}
+.discover details {
+  margin-top: 8px;
+  border: 1px solid var(--naila-line);
+  border-radius: 14px;
+  background: var(--naila-surface);
+}
+.discover details[open] { padding-bottom: 10px; }
+.discover summary {
+  min-height: 44px;
+  padding: 12px;
+  cursor: pointer;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.genres {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-inline: 10px;
+}
+.naila-shell .genres button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-color: #49365e;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: linear-gradient(135deg, #342347, #251932);
+}
+.naila-shell .genres button[aria-pressed="true"],
+.naila-shell .artist-options button[aria-pressed="true"] {
+  border-color: var(--naila-accent);
+  color: var(--naila-accent);
+}
+.search-results {
+  scroll-margin-top: max(16px, env(safe-area-inset-top));
+}
+.artist-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.artist-options button { border-color: var(--naila-line); }
+.track {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--naila-line);
+}
+.track img, .track-art-placeholder {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: var(--naila-surface-raised);
+}
+.track div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--naila-muted);
+  font-size: .84rem;
+  line-height: 1.35;
+}
+.track .track-title {
+  color: var(--naila-text);
+  font-size: .95rem;
+  font-weight: 670;
+}
+.track button {
+  border-color: var(--naila-line);
+  white-space: nowrap;
+}
+.naila-shell .more-results { margin-top: 12px; }
+.now-playing {
+  max-width: 474px;
+  margin-inline: auto;
+}
 .record-sleeve {
   display: grid;
   place-items: center;
+  width: min(100%, 420px);
+  width: min(100%, 420px, 51svh);
   aspect-ratio: 1;
-  background: #191414;
-  border: 1px solid #594679;
-  box-shadow: 0 20px 50px #09070e80;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid #4e3b62;
+  border-radius: 18px;
+  background: #191221;
+  box-shadow: 0 16px 38px #09060d80;
 }
 .album-artwork { display: block; width: 100%; height: 100%; object-fit: contain; }
-.record-info { margin: 22px 0; }
-.record-info h3 { font-size: clamp(1.35rem, 5vw, 2rem); line-height: 1.2; font-weight: 700; }
-.record-info p { margin-top: 6px; color: #d7c6ec; }
+.record-info {
+  margin: 15px 0;
+  overflow-wrap: anywhere;
+}
+.record-info h3 {
+  font-size: clamp(1.35rem, 5vw, 1.95rem);
+  line-height: 1.18;
+  font-weight: 720;
+}
+.record-info p { margin-top: 4px; color: var(--naila-muted); }
 .naila-shell .play-control {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 7px;
+  min-width: 0;
+  min-height: 50px;
   width: 100%;
-  margin: 0;
-  min-height: 54px;
-  color: #201331;
-  background: #dac2ff;
-  font-weight: 700;
+  padding-inline: 7px;
 }
-.account { margin-top: 32px; color: #d7c6ec; }
-.account summary { cursor: pointer; min-height: 44px; align-content: center; }
+.transport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 7px;
+}
+.naila-shell .transport-step {
+  min-width: 0;
+  min-height: 50px;
+  padding-inline: 5px;
+  border-color: var(--naila-line);
+}
+.music-nav {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 0;
+  padding: 7px max(16px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  border-top: 1px solid var(--naila-line);
+  background: #161020;
+  background: #161020f5;
+}
+.music-nav-inner {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 420px);
+  gap: 8px;
+  margin-inline: auto;
+}
+.naila-shell .music-nav button {
+  background: transparent;
+  color: var(--naila-muted);
+}
+.naila-shell .music-nav button[aria-pressed="true"] {
+  border-color: #624777;
+  background: #332144;
+  color: var(--naila-text);
+}
+.account {
+  margin-top: 22px;
+  color: var(--naila-muted);
+  font-size: .9rem;
+}
+.account summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+@media (min-width: 640px) {
+  .naila-shell { padding-inline: 32px; }
+  .genres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .track { grid-template-columns: 52px minmax(0, 1fr) auto; }
+  .track img, .track-art-placeholder { width: 52px; height: 52px; }
+}
 </style>
