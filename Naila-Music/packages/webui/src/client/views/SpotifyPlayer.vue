@@ -319,6 +319,39 @@ async function api(path:string, options:RequestInit={}) {
  if(!response.ok) throw Error("Spotify : erreur "+response.status);
  return response.status===204?null:response.json();
 }
+function syncSystemMedia() {
+ if (!("mediaSession" in navigator)) return;
+ try {
+  const track = current.value;
+  navigator.mediaSession.metadata = track ? new MediaMetadata({
+   title: track.name ?? "",
+   artist: (track.artists ?? []).map((artist: any) => artist.name).join(", "),
+   album: track.album?.name ?? "",
+   artwork: (track.album?.images ?? []).filter((image: any) => image.url).map((image: any) => ({ src: image.url })),
+  }) : null;
+  navigator.mediaSession.playbackState = !track ? "none" : paused.value ? "paused" : "playing";
+ } catch { /* Optional browser integration. */ }
+}
+function installSystemMedia() {
+ if (!("mediaSession" in navigator)) return;
+ const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+  ["play", () => { if (paused.value) void toggle(); }],
+  ["pause", () => { if (!paused.value) void toggle(); }],
+  ["previoustrack", () => { void changeTrack("previous"); }],
+  ["nexttrack", () => { void changeTrack("next"); }],
+ ];
+ for (const [action, handler] of handlers) {
+  try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
+ }
+}
+function clearSystemMedia() {
+ if (!("mediaSession" in navigator)) return;
+ for (const action of ["play", "pause", "previoustrack", "nexttrack"] as MediaSessionAction[]) {
+  try { navigator.mediaSession.setActionHandler(action, null); } catch {}
+ }
+ try { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = "none"; } catch {}
+}
+
 function applyPlayerState(state: any) {
  playerStateRevision++;
  const trackWindow = state?.track_window;
@@ -332,6 +365,7 @@ function applyPlayerState(state: any) {
  anchorPosition(current.value && Number.isFinite(state?.position) ? state.position : 0);
  nativeQueue.value = normalizeQueue(trackWindow?.next_tracks ?? []);
  repeatOne.value = state?.repeat_mode === 2;
+ syncSystemMedia();
  if (!current.value || !paused.value) void recordTrack(current.value);
  nativeSkips.value = {
   previous: Boolean(trackWindow?.previous_tracks?.length && !state?.disallows?.skipping_prev),
@@ -356,6 +390,7 @@ function initializePlayer() {
  player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
  player.addListener("not_ready",()=>{ready.value=false;device="";cancelPositionPreview();});
  player.addListener("player_state_changed", applyPlayerState);
+ installSystemMedia();
  progressTimer ??= window.setInterval(tickPosition, 250);
  document.addEventListener("visibilitychange", syncVisiblePlayer);
  player.addListener("autoplay_failed", () => {
@@ -694,6 +729,7 @@ onMounted(async () => {
  }
 });
 onUnmounted(() => {
+ clearSystemMedia();
  window.removeEventListener("pageshow", showUnfinishedSignIn);
  document.removeEventListener("visibilitychange", syncVisiblePlayer);
  if (progressTimer !== undefined) window.clearInterval(progressTimer);
