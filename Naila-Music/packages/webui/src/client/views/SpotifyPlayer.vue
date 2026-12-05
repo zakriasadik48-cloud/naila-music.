@@ -102,6 +102,18 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Années 2010", query: "year:2010-2019" },
  ] },
 ];
+const discoverySelections = [
+ { name: "Les classiques du raï", artists: "Cheb Hasni · Cheikha Rimitti · Khaled", tracks: [
+  "7HNRvWLRGgrHkxScEyZpV9", "69r64jfxYq5CrtVZL46D5r", "2SR0zBvcRRBbrArL3hVeC3",
+ ] },
+ { name: "Voix de Kabylie", artists: "Idir · Matoub Lounès · Aït Menguellet", tracks: [
+  "06eEMrvlkBmLLaezDSDcEl", "1xqbB4hcMfj2nSHVSEvMT8", "4JGDzAJ0tE3d628SZLgCtz",
+ ] },
+ { name: "Les rythmes gnawa", artists: "Hamid El Kasri · Majid Bekkas · Mahmoud Guinia", tracks: [
+  "5cUl2Mva55DQhY8IoCBlNV", "3f4OposXKIAxQSQeDR7M91", "3xvilq4J4yEf5ARDtqKGAu",
+ ] },
+] as const;
+const selectedDiscovery = ref("");
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
 const resultsSection = ref<HTMLElement | null>(null);
@@ -119,6 +131,7 @@ function browseArtist(artist: string) {
  void search('artist:"' + artist + '"', selectedCategory.value?.label ?? artist, 0, "track", artist);
 }
 function browseGenre(category: Category) {
+ selectedDiscovery.value = "";
  selectedCategory.value = category;
  query.value = category.label;
  selectedArtist.value = null;
@@ -131,6 +144,8 @@ function browseGenre(category: Category) {
  void search(filter, category.label, 0, category.playlist ? "playlist" : "track");
 }
 function submitSearch() {
+ if (!query.value.trim()) return;
+ selectedDiscovery.value = "";
  selectedCategory.value = null;
  selectedArtist.value = null;
  void search(query.value);
@@ -384,6 +399,30 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
  } finally {
   if (version === searchVersion) searching.value = false;
  }
+}
+async function openDiscovery(selection: typeof discoverySelections[number]) {
+ const version = ++searchVersion;
+ selectedDiscovery.value = selection.name;
+ selectedCategory.value = null;
+ selectedArtist.value = null;
+ query.value = "";
+ activeType = "track";
+ searchLabel.value = selection.name;
+ searchError.value = "";
+ tracks.value = [];
+ nextOffset.value = null;
+ searching.value = true;
+ void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
+ const results = await Promise.allSettled(selection.tracks.map(id => api("tracks/" + id)));
+ if (version !== searchVersion) return;
+ tracks.value = results.flatMap(result => {
+  if (result.status !== "fulfilled" || result.value?.is_playable === false || !normalizeTrack(result.value)) return [];
+  return [result.value];
+ });
+ if (tracks.value.length < selection.tracks.length) {
+  searchError.value = tracks.value.length ? "Certains titres de cette sélection sont indisponibles." : "Cette sélection est momentanément indisponible.";
+ }
+ searching.value = false;
 }
 const playbackBatchSize = 50;
 
@@ -684,6 +723,16 @@ onUnmounted(() => {
   </label>
   <button type="submit">Rechercher</button>
 </form>
+<section class="discovery" aria-labelledby="discovery-title">
+  <h2 id="discovery-title">Sélections Naila</h2>
+  <div class="discovery-cards">
+    <button v-for="selection in discoverySelections" :key="selection.name" type="button"
+      :aria-pressed="selectedDiscovery === selection.name" @click="openDiscovery(selection)">
+      <strong>{{ selection.name }}</strong>
+      <span>{{ selection.artists }}</span>
+    </button>
+  </div>
+</section>
 <section class="discover" aria-labelledby="category-title">
   <h2 id="category-title">Catégories musicales</h2>
   <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
@@ -846,7 +895,7 @@ onUnmounted(() => {
         </ol>
         <form class="queue-save" @submit.prevent="saveQueueAsPlaylist">
           <label for="queue-playlist-name">Nom de la playlist</label>
-          <input id="queue-playlist-name" v-model="queuePlaylistName" type="text" maxlength="60" required>
+          <input id="queue-playlist-name" v-model="queuePlaylistName" type="text" maxlength="80" required>
           <button class="queue-primary" type="submit"
             :disabled="!queuePlaylistName.trim()">Enregistrer la file</button>
         </form>
@@ -1530,6 +1579,25 @@ onUnmounted(() => {
   .naila-shell .track-play:hover, .naila-shell .favorite-button:hover {
     border-color: var(--naila-accent);
   }
+}
+.discovery { margin-block: 24px; }
+.discovery-cards { display: grid; gap: 8px; }
+.naila-shell .discovery-cards button {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 13px;
+  border-color: #543b68;
+  background: linear-gradient(135deg, #38234e, #241a30);
+  text-align: left;
+}
+.discovery-cards button span { color: var(--naila-muted); font-size: .82rem; }
+.naila-shell .discovery-cards button[aria-pressed="true"] { border-color: var(--naila-accent); }
+@media (min-width: 580px) {
+  .discovery-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .naila-shell .queue-repeat {
   display: block;
