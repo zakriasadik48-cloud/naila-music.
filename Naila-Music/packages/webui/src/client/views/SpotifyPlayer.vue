@@ -985,7 +985,18 @@ onUnmounted(() => {
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
-<button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
+<template v-if="!connected">
+<section class="guest-spotify" aria-labelledby="guest-spotify-title">
+ <h2 id="guest-spotify-title">Découvrir sans connecter Naila</h2>
+ <p>Lecteur officiel Spotify · extraits ou écoute selon ta session Spotify.</p>
+ <div v-for="selection in discoverySelections" :key="selection.name" class="guest-selection">
+  <h3>{{ selection.name }}</h3>
+  <iframe :src="'https://open.spotify.com/embed/track/' + selection.tracks[0]" :title="'Spotify · ' + selection.name" width="100%" height="152" style="border:0;border-radius:12px" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+ </div>
+ <p>Pour rechercher tout le catalogue et utiliser le lecteur Naila, connecte ton compte Spotify.</p>
+</section>
+<button class="connect-button" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
+</template>
 <template v-else>
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
@@ -2407,4 +2418,9 @@ onUnmounted(() => {
   .naila-shell .mini-track { padding-block: 2px; }
   .mini-track img { width: 40px; height: 40px; }
 }
+.guest-spotify { margin: 12px 0 20px; }
+.guest-spotify p { color: var(--naila-muted); font-size: .85rem; line-height: 1.5; }
+.guest-selection { margin: 12px 0; }
+.guest-selection h3 { font-size: .95rem; margin: 0 0 6px; }
+.guest-selection iframe { display:block; max-width:100%; }
 </style>
