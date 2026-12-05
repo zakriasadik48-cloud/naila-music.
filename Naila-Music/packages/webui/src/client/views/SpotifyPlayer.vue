@@ -206,6 +206,12 @@ const discoverySelections = [
   "5cUl2Mva55DQhY8IoCBlNV", "3f4OposXKIAxQSQeDR7M91", "3xvilq4J4yEf5ARDtqKGAu",
  ] },
 ] as const;
+const expandedGuestSelections = ref<string[]>([]);
+function toggleGuestSelection(name: string) {
+ expandedGuestSelections.value = expandedGuestSelections.value.includes(name)
+  ? expandedGuestSelections.value.filter(value => value !== name)
+  : [...expandedGuestSelections.value, name];
+}
 const selectedDiscovery = ref("");
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
@@ -991,7 +997,10 @@ onUnmounted(() => {
  <p>Lecteur officiel Spotify · extraits ou écoute selon ta session Spotify.</p>
  <div v-for="selection in discoverySelections" :key="selection.name" class="guest-selection">
   <h3>{{ selection.name }}</h3>
-  <iframe :src="'https://open.spotify.com/embed/track/' + selection.tracks[0]" :title="'Spotify · ' + selection.name" width="100%" height="152" style="border:0;border-radius:12px" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div v-for="(trackId, index) in selection.tracks" :key="trackId" class="guest-track" >
+  <iframe v-if="index === 0 || expandedGuestSelections.includes(selection.name)" :src="'https://open.spotify.com/embed/track/' + trackId" :title="'Spotify · ' + selection.name" width="100%" height="152" style="border:0;border-radius:12px" loading="lazy" allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </div>
+  <button type="button" class="guest-expand" :aria-expanded="expandedGuestSelections.includes(selection.name)" @click="toggleGuestSelection(selection.name)">{{ expandedGuestSelections.includes(selection.name) ? "Voir moins" : "Découvrir les autres titres" }}</button>
  </div>
  <p>Pour rechercher tout le catalogue et utiliser le lecteur Naila, connecte ton compte Spotify.</p>
 </section>
@@ -2423,4 +2432,7 @@ onUnmounted(() => {
 .guest-selection { margin: 12px 0; }
 .guest-selection h3 { font-size: .95rem; margin: 0 0 6px; }
 .guest-selection iframe { display:block; max-width:100%; }
+.guest-track:has(iframe) { margin-bottom: 8px; }
+.guest-expand { min-height: 44px; padding: 8px 12px; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; font: inherit; cursor: pointer; }
+.guest-expand:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 </style>
