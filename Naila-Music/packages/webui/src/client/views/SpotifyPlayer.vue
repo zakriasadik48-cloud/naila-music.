@@ -154,7 +154,8 @@ type View = "explorer" | "favoris" | "lecteur";
 const view = ref<View>("explorer");
 const viewScroll = { explorer: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
-const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, deletePlaylist, recordTrack } = useMusicLibrary();
+const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack } = useMusicLibrary();
+const pinnedPlaylists = computed(() => playlists.value.filter(playlist => playlist.pinned));
 const librarySection = ref<"favoris" | "playlists" | "historique">("favoris");
 function selectView(nextView: View) {
  if (view.value === nextView) return;
@@ -723,6 +724,16 @@ onUnmounted(() => {
   </label>
   <button type="submit">Rechercher</button>
 </form>
+<section v-if="pinnedPlaylists.length" class="discovery" aria-labelledby="pinned-title">
+  <h2 id="pinned-title">Tes playlists épinglées</h2>
+  <div class="discovery-cards">
+    <button v-for="playlist in pinnedPlaylists" :key="playlist.id" type="button"
+      :disabled="!ready || playbackPending" @click="playSavedPlaylist(playlist)">
+      <strong>{{ playlist.name }}</strong>
+      <span>{{ playlist.tracks.length }} {{ playlist.tracks.length === 1 ? "morceau" : "morceaux" }} · Lire</span>
+    </button>
+  </div>
+</section>
 <section class="discovery" aria-labelledby="discovery-title">
   <h2 id="discovery-title">Sélections Naila</h2>
   <div class="discovery-cards">
@@ -967,6 +978,7 @@ onUnmounted(() => {
         <span class="track-art-placeholder library-placeholder" aria-hidden="true">♫</span>
         <div>
           <p class="track-title">{{ playlist.name }}</p>
+          <p v-if="playlist.pinned" class="playlist-pinned">Épinglée</p>
           <p>{{ playlist.tracks.length }} {{ playlist.tracks.length === 1 ? "morceau" : "morceaux" }}</p>
         </div>
         <div class="track-actions">
@@ -984,6 +996,7 @@ onUnmounted(() => {
                 </label>
                 <button type="submit">Renommer</button>
               </form>
+              <button type="button" :aria-pressed="playlist.pinned" @click="togglePlaylistPin(playlist.id)">{{ playlist.pinned ? "Désépingler" : "Épingler la playlist" }}</button>
               <button type="button" @click="deletePlaylist(playlist.id)">Supprimer la playlist</button>
             </div>
           </details>
@@ -1036,6 +1049,7 @@ onUnmounted(() => {
 </main>
 </template>
 <style scoped>
+.playlist-pinned { color: var(--naila-accent); font-size: .78rem; font-weight: 650; }
 .naila-shell {
   --naila-surface: #161120;
   --naila-surface-raised: #21172e;
