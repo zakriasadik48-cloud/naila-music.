@@ -687,6 +687,24 @@ function normalizeQueue(items: readonly unknown[]) {
  return [...unique.values()];
 }
 
+async function reconnectReader() {
+ if (!player || playbackPending.value) return;
+ playbackPending.value = true;
+ playerStateRevision++;
+ ready.value = false;
+ device = "";
+ status.value = "Reconnexion du lecteur…";
+ try {
+  player.disconnect();
+  if (!await player.connect()) status.value = "Connexion au lecteur impossible. Réessaie.";
+ } catch {
+  status.value = "Connexion au lecteur impossible. Réessaie.";
+ } finally {
+  playbackPending.value = false;
+  syncVisiblePlayer();
+ }
+}
+
 async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string; offset?: { position: number } }) {
  if (!device) throw Error("Le lecteur est indisponible.");
  await api("me/player/play?device_id=" + encodeURIComponent(device), {
@@ -969,6 +987,7 @@ onUnmounted(() => {
   <button v-if="connected" class="header-player" type="button" @click="view === 'lecteur' ? selectView(lastMainView) : selectView('lecteur')" :aria-label="view === 'lecteur' ? 'Retour à la page précédente' : 'Ouvrir le lecteur'">{{ view === "lecteur" ? "← Retour" : "♫ Lecteur" }}</button>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
+<button v-if="connected && status !== 'Lecteur prêt.' && status !== 'Reconnexion du lecteur…'" class="connect-button" type="button" :disabled="playbackPending" @click="reconnectReader()">Reconnecter le lecteur</button>
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
