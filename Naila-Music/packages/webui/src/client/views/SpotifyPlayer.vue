@@ -223,12 +223,14 @@ const searchTypes = {
  playlist: { label: "Playlists", empty: "Aucune playlist trouvée.", more: "Plus de playlists" },
 };
 type SearchType = keyof typeof searchTypes;
-type ArtistProfile = { id: string; name: string; images?: { url: string }[]; external_urls: { spotify: string } };
+type CatalogEntry = { id: string; name: string; uri: string; images?: { url: string }[]; external_urls: { spotify: string } };
 const searchType = ref<SearchType>("track");
-const artistProfile = ref<ArtistProfile | null>(null);
+const artistProfile = ref<CatalogEntry | null>(null);
+const albumProfile = ref<CatalogEntry | null>(null);
+const catalogProfile = computed(() => resultsView.value === "recherche" ? albumProfile.value ?? artistProfile.value : null);
 const activeType = ref<SearchType>("track");
 let activeArtist: string | null = null;
-let artistSearchQuery = "";
+let catalogSearchQuery = "";
 const selectedArtist = ref<string | null>(null);
 const artistKey = (name: string) => name.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 function browseArtist(artist: string) {
@@ -258,17 +260,23 @@ function submitSearch() {
  selectedCategory.value = null;
  selectedArtist.value = null;
  artistProfile.value = null;
+ albumProfile.value = null;
  void search(query.value, query.value, 0, searchType.value);
 }
 function chooseSearchType(type: SearchType) {
- if (searchType.value === type && !artistProfile.value) return;
+ if (searchType.value === type && !catalogProfile.value) return;
  searchType.value = type;
  if (searchLabel.value && resultsView.value === "recherche") submitSearch();
 }
-function openArtistProfile(artist: ArtistProfile) {
- artistSearchQuery = activeQuery;
+function openArtistProfile(artist: CatalogEntry) {
+ catalogSearchQuery = activeQuery;
  artistProfile.value = artist;
  showArtistCatalog("track");
+}
+function openAlbumProfile(album: CatalogEntry) {
+ if (!artistProfile.value) catalogSearchQuery = activeQuery;
+ albumProfile.value = album;
+ void search(album.id, album.name);
 }
 function showArtistCatalog(type: "track" | "album") {
  const artist = artistProfile.value;
@@ -290,6 +298,7 @@ function clearResults() {
  searchError.value = "";
  searchLabel.value = "";
  artistProfile.value = null;
+ albumProfile.value = null;
  tracks.value = [];
  nextOffset.value = null;
  selectedCategory.value = null;
@@ -299,8 +308,13 @@ function clearResults() {
  query.value = "";
 }
 function returnFromResults() {
- if (artistProfile.value && resultsView.value === "recherche") {
-  query.value = artistSearchQuery;
+ if (catalogProfile.value) {
+  if (albumProfile.value && artistProfile.value) {
+   albumProfile.value = null;
+   showArtistCatalog("album");
+   return;
+  }
+  query.value = catalogSearchQuery;
   submitSearch();
   return;
  }
@@ -563,7 +577,8 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
  const cleaned = term.trim();
  if (!cleaned) return;
  const version = ++searchVersion;
- const profile = resultsView.value === "recherche" ? artistProfile.value : null;
+ const album = resultsView.value === "recherche" ? albumProfile.value : null;
+ const profile = resultsView.value === "recherche" && !album ? artistProfile.value : null;
  if (offset === 0) {
   activeQuery = cleaned;
   activeType.value = type;
@@ -575,14 +590,16 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
  }
  searching.value = true;
  searchError.value = "";
- if (offset === 0 && (resultsView.value !== "recherche" || profile)) {
+ if (offset === 0 && (resultsView.value !== "recherche" || catalogProfile.value)) {
   void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
  }
  try {
   const params = new URLSearchParams({ q: cleaned, type, limit: "10", offset: String(offset) });
-  const result = profile && type === "album"
-   ? await api("artists/" + encodeURIComponent(profile.id) + "/albums?" + new URLSearchParams({ limit: "10", offset: String(offset) }))
-   : (await api("search?" + params))[type + "s"];
+  const pagination = new URLSearchParams({ limit: "10", offset: String(offset) });
+  let result;
+  if (album) result = await api("albums/" + encodeURIComponent(album.id) + "/tracks?" + pagination);
+  else if (profile && type === "album") result = await api("artists/" + encodeURIComponent(profile.id) + "/albums?" + pagination);
+  else result = (await api("search?" + params))[type + "s"];
   if (version !== searchVersion) return;
   const seen = new Set(tracks.value.map(track => track.id));
   if (!Array.isArray(result?.items)) throw Error("Spotify n’a pas renvoyé de résultats exploitables.");
@@ -592,7 +609,7 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
    && (!artist || item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)))
    && (!recent || isRecent(item))
   );
-  const combined = [...tracks.value, ...page];
+  const combined = [...tracks.value, ...(album ? page.map((track: object) => ({ ...track, album })) : page)];
   tracks.value = recent ? combined.sort((a, b) => recentDate(b).localeCompare(recentDate(a))) : combined;
   nextOffset.value = result.next && result.limit > 0 ? offset + result.limit : null;
  } catch (error) {
@@ -1046,16 +1063,16 @@ onUnmounted(() => {
   <button class="explore-universe-link" type="button" @click="openCategories()">Voir tous les univers <span aria-hidden="true">→</span></button>
 </section>
 <section v-if="searchLabel" v-show="view === resultsView" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
-  <button class="results-back" type="button" @click="returnFromResults">{{ artistProfile && resultsView === "recherche" ? "← Résultats artistes" : resultsOrigin === "mix" ? "← Retour aux sélections" : resultsOrigin === "recherche" ? "← Nouvelle recherche" : "← Retour aux catégories" }}</button>
-  <header v-if="artistProfile && resultsView === 'recherche'" class="artist-profile">
-    <img v-if="artistProfile.images?.[0]?.url" :src="artistProfile.images[0].url" alt="">
-    <div>
-      <h2 id="result-title">{{ artistProfile.name }}</h2>
-      <a :href="artistProfile.external_urls.spotify" target="_blank" rel="noopener noreferrer">Profil sur Spotify</a>
-    </div>
+  <button class="results-back" type="button" @click="returnFromResults">{{ catalogProfile ? (albumProfile ? (artistProfile ? "← Discographie" : "← Résultats albums") : "← Résultats artistes") : resultsOrigin === "mix" ? "← Retour aux sélections" : resultsOrigin === "recherche" ? "← Nouvelle recherche" : "← Retour aux catégories" }}</button>
+  <header v-if="catalogProfile" class="artist-profile">
+    <img v-if="catalogProfile.images?.[0]?.url" :src="catalogProfile.images[0].url" alt="">
+    <h2 id="result-title">{{ catalogProfile.name }}</h2>
   </header>
   <h2 v-else id="result-title">{{ searchLabel }}</h2>
-  <div v-if="artistProfile && resultsView === 'recherche'" class="artist-options search-filters" role="group" aria-label="Catalogue de l’artiste">
+  <div v-if="albumProfile && catalogProfile" class="artist-options search-filters">
+    <button type="button" :disabled="!ready || playbackPending" @click="play(albumProfile, true)">Lire l’album</button>
+  </div>
+  <div v-else-if="catalogProfile" class="artist-options search-filters" role="group" aria-label="Catalogue de l’artiste">
     <button type="button" :aria-pressed="activeType === 'track'" @click="showArtistCatalog('track')">Titres</button>
     <button type="button" :aria-pressed="activeType === 'album'" @click="showArtistCatalog('album')">Discographie</button>
     <button v-if="activeType === 'track' && tracks.length" type="button" :disabled="!ready || playbackPending"
@@ -1067,8 +1084,6 @@ onUnmounted(() => {
     <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
       :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
   </div>
-  <img v-if="tracks.length || (artistProfile && resultsView === 'recherche')" class="spotify-attribution"
-    src="/spotify-attribution.svg" alt="Données fournies par Spotify">
   <p v-if="activeType === 'playlist' && resultsView !== 'recherche'">Playlists</p>
   <p v-if="searchError" role="alert">{{ searchError }}</p>
   <p v-else-if="searching" role="status">Recherche en cours…</p>
@@ -1081,14 +1096,14 @@ onUnmounted(() => {
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       <p v-if="activeType === 'album' && track.release_date">{{ track.release_date.slice(0, 4) }} · {{ track.album_type === "single" ? "Single" : track.album_type === "compilation" ? "Compilation" : "Album" }}</p>
       <a v-if="track.external_urls?.spotify" class="catalog-link" :aria-label="track.name + ' sur Spotify'"
-        :href="track.external_urls.spotify" target="_blank" rel="noopener noreferrer">Voir sur Spotify</a>
+        :href="track.external_urls.spotify" target="_blank" rel="noopener noreferrer">Source</a>
       <p v-if="recentReleases && recentDate(track)" class="release-date">Sortie : {{ recentDate(track).split("-").reverse().join("/") }}</p>
     </div>
     <div class="track-actions">
-      <button v-if="activeType === 'artist'" class="artist-open" type="button"
-        :aria-label="'Fiche de ' + track.name" @click="openArtistProfile(track)">Fiche</button>
+      <button v-if="activeType === 'artist' || activeType === 'album'" class="artist-open" type="button"
+        :aria-label="'Ouvrir ' + track.name" @click="activeType === 'artist' ? openArtistProfile(track) : openAlbumProfile(track)">Ouvrir</button>
       <button v-else class="track-play" type="button" :aria-label="'Lire ' + track.name"
-        :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist' || activeType === 'album')">
+        :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist')">
         <span aria-hidden="true"></span>
       </button>
       <template v-if="activeType === 'track'">
@@ -1111,6 +1126,13 @@ onUnmounted(() => {
     @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist, recentReleases)">
     {{ searchTypes[activeType].more }}
   </button>
+  <footer v-if="tracks.length || catalogProfile" class="catalog-attribution">
+    <a v-if="catalogProfile" :href="catalogProfile.external_urls.spotify" target="_blank" rel="noopener noreferrer"
+      :aria-label="catalogProfile.name + ' sur Spotify'">
+      <img src="/spotify-attribution.svg" alt="Spotify">
+    </a>
+    <img v-else src="/spotify-attribution.svg" alt="Données fournies par Spotify">
+  </footer>
 </section>
 </div>
 <section v-show="view === 'lecteur'" class="now-playing" aria-labelledby="player-title">
@@ -1538,8 +1560,10 @@ onUnmounted(() => {
   margin-block: 8px 12px;
 }
 .artist-profile img { width: 64px; height: 64px; object-fit: contain; }
-.spotify-attribution { display: block; width: 70px; height: auto; margin-block: 8px; }
-.catalog-link, .artist-profile a { color: var(--naila-text); font-size: .82rem; }
+.catalog-attribution { display: flex; justify-content: flex-end; margin-top: 12px; }
+.catalog-attribution a { display: inline-flex; min-height: 44px; align-items: center; }
+.catalog-attribution img { display: block; width: 70px; height: auto; align-self: center; }
+.catalog-link { color: var(--naila-muted); font-size: .82rem; }
 .catalog-result.track img { object-fit: contain; border-radius: 0; }
 .track {
   display: grid;
