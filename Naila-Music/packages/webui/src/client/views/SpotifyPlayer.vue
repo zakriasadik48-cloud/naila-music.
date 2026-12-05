@@ -1214,12 +1214,27 @@ onUnmounted(() => {
     <button class="mini-toggle" type="button" :disabled="!ready || playbackPending" :aria-label="paused ? 'Reprendre la lecture' : 'Mettre en pause'" @click="toggle">{{ paused ? "▶" : "Ⅱ" }}</button>
   </section>
 <nav class="music-nav" aria-label="Navigation principale">
-  <div class="music-nav-inner home-nav">
-    <button type="button" :aria-pressed="view === 'accueil'" @click="openMainTab('accueil')"><span aria-hidden="true">⌂</span><span>Accueil</span></button>
-    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="openMainTab('univers')"><span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span><span>Explorer</span></button>
-    <button type="button" :aria-pressed="view === 'mix'" @click="openMainTab('mix')"><span aria-hidden="true">♫</span><span>Mix Naila</span></button>
-    <button type="button" :aria-pressed="view === 'recherche'" @click="openMainTab('recherche')"><span class="nav-search" aria-hidden="true"></span><span>Recherche</span></button>
-    <button type="button" :aria-pressed="view === 'favoris'" @click="openMainTab('favoris')"><span class="naila-nav-icon naila-nav-heart" aria-hidden="true">♡</span><span>Ma musique</span></button>
+  <div class="music-nav-inner home-nav premium-nav">
+    <button type="button" :aria-pressed="view === 'accueil'" @click="openMainTab('accueil')">
+      <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span>
+      <span class="premium-nav-label">Accueil</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="openMainTab('univers')">
+      <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/></svg></span>
+      <span class="premium-nav-label">Explorer</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'mix'" @click="openMainTab('mix')">
+      <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg></span>
+      <span class="premium-nav-label">Mix Naila</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'recherche'" @click="openMainTab('recherche')">
+      <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+      <span class="premium-nav-label">Recherche</span>
+    </button>
+    <button type="button" :aria-pressed="view === 'favoris'" @click="openMainTab('favoris')">
+      <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6c0 4.1-4.9 7.7-8.8 11.1C8.1 16.3 3.2 12.7 3.2 8.6a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z"/></svg></span>
+      <span class="premium-nav-label">Ma musique</span>
+    </button>
   </div>
 </nav>
 </div>
@@ -2077,4 +2092,20 @@ onUnmounted(() => {
 .brand h1 { min-width:0; overflow-wrap:anywhere; }
 .nav-search { position:relative; display:block; width:16px; height:16px; border:2px solid currentColor; border-radius:50%; margin:3px 4px 4px 0; box-sizing:border-box; }
 .nav-search::after { content:""; position:absolute; width:8px; height:2px; background:currentColor; right:-6px; bottom:-3px; transform:rotate(45deg); }
+
+/* Consistent optical sizes, independent of the selected destination. */
+.music-dock .music-nav { padding:6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background:#161020; }
+.naila-shell .music-nav-inner.premium-nav { grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; align-items:stretch; }
+.naila-shell .premium-nav button {
+  box-sizing:border-box; width:100%; min-width:0; height:56px; min-height:56px;
+  padding:3px 0; border:1px solid transparent; border-radius:12px;
+  display:grid; grid-template-rows:28px 15px; align-content:center; justify-items:center; gap:3px;
+  background:transparent; color:var(--naila-muted);
+}
+.naila-shell .premium-nav button[aria-pressed="true"] { border-color:transparent; background:transparent; color:var(--naila-accent); }
+.premium-nav-icon { display:grid; place-items:center; box-sizing:border-box; width:40px; height:28px; border-radius:10px; }
+.premium-nav-icon svg { display:block; width:23px; height:23px; flex:none; }
+.premium-nav button[aria-pressed="true"] .premium-nav-icon { background:#3c294f; }
+.premium-nav-label { display:block; width:100%; text-align:center; font-size:clamp(.61rem,2.55vw,.75rem); line-height:15px; font-weight:650; white-space:nowrap; }
+@media (max-width:340px) { .premium-nav-label { font-size:.58rem; } }
 </style>
