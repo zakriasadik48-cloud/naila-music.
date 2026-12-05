@@ -704,7 +704,7 @@ onUnmounted(() => {
 });
 </script>
 <template>
-<main class="naila-shell">
+<main class="naila-shell" :class="{ 'has-mini-player': connected && current && view !== 'lecteur' }">
 <div class="naila-content">
 <header class="brand">
   <img src="/naila-icon.svg" width="48" height="48" alt="">
@@ -1028,6 +1028,14 @@ onUnmounted(() => {
     </ul>
   </section>
 </section>
+<div class="music-dock">
+  <section v-if="current && view !== 'lecteur'" class="mini-player" aria-label="Lecture en cours">
+    <button class="mini-track" type="button" @click="selectView('lecteur')" :aria-label="'Ouvrir le lecteur : ' + current.name">
+      <img v-if="cover" :src="cover" alt="">
+      <span class="mini-track-info"><strong>{{ current.name }}</strong><span>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</span></span>
+    </button>
+    <button class="mini-toggle" type="button" :disabled="!ready || playbackPending" :aria-label="paused ? 'Reprendre la lecture' : 'Mettre en pause'" @click="toggle">{{ paused ? "▶" : "Ⅱ" }}</button>
+  </section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner">
     <button type="button" :aria-pressed="view === 'explorer'" @click="selectView('explorer')">
@@ -1044,6 +1052,7 @@ onUnmounted(() => {
     </button>
   </div>
 </nav>
+</div>
 </template>
 </div>
 </main>
@@ -1790,4 +1799,15 @@ onUnmounted(() => {
     gap: 8px;
   }
 }
+/* Keep the playback controls and navigation together, including safe-area padding. */
+.music-dock { position: fixed; z-index: 3; inset: auto 0 0; background: #161020; }
+.music-dock .music-nav { position: static; }
+.naila-shell.has-mini-player { padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
+.mini-player { display: flex; align-items: center; gap: 8px; width: min(100%, 760px); box-sizing: border-box; margin-inline: auto; padding: 6px max(16px, env(safe-area-inset-right)) 6px max(16px, env(safe-area-inset-left)); }
+.naila-shell .mini-track { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; text-align: left; padding: 4px 8px; }
+.mini-track img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
+.mini-track-info { display: grid; min-width: 0; gap: 3px; }
+.mini-track-info > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mini-track-info > span { color: var(--naila-muted); font-size: .8rem; }
+.naila-shell .mini-toggle { flex: none; min-width: 48px; }
 </style>
