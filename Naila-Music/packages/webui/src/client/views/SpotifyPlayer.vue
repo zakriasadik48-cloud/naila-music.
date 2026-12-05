@@ -54,8 +54,9 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Classique", query: "classical" },
   { label: "Opéra", query: "opera" },
   { label: "Gospel" },
-  { label: "Chanson française" },
-  { label: "Rap français" },
+  { label: "Chanson française", query: "chanson" },
+  { label: "Variété française", query: "french pop" },
+  { label: "Rap français", query: "french hip hop" },
   { label: "K-pop" },
   { label: "J-pop" },
  ] },
@@ -102,8 +103,34 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Années 2010", query: "year:2010-2019" },
  ] },
 ];
-const homeGenreLabels = ["Raï", "Chaâbi marocain", "Chaâbi algérien", "Kabyle", "Gnawa", "Rap maghrébin"];
-const homeGenres = homeGenreLabels.flatMap(label => categoryGroups[0].items.filter(category => category.label === label));
+const homeGenreLabels = ["Raï", "Chaâbi marocain", "Chaâbi algérien", "Kabyle", "Gnawa", "Rap maghrébin", "Rap français", "Variété française"];
+const homeGenres = homeGenreLabels.flatMap(label => categoryGroups.flatMap(group => group.items.filter(category => category.label === label)));
+const frenchGenres = homeGenres.filter(category => category.label === "Rap français" || category.label === "Variété française");
+const recentReleases = ref(false);
+function recentDate(track: any): string {
+ const date = track?.album?.release_date;
+ return track?.album?.release_date_precision === "day" && typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
+}
+function isRecent(track: any) {
+ const date = recentDate(track);
+ if (!date) return false;
+ const cutoff = new Date();
+ cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+ return date >= cutoff.toISOString().slice(0, 10) && date <= new Date().toISOString().slice(0, 10);
+}
+function browseRecent(category: Category) {
+ selectView("explorer");
+ selectedDiscovery.value = "";
+ selectedCategory.value = category;
+ selectedArtist.value = null;
+ query.value = category.label;
+ const year = new Date().getUTCFullYear();
+ const cutoff = new Date();
+ cutoff.setUTCDate(cutoff.getUTCDate() - 90);
+ const startYear = cutoff.getUTCFullYear();
+ const years = startYear === year ? String(year) : startYear + "-" + year;
+ void search('genre:"' + (category.query ?? category.label) + '" year:' + years, "Sorties récentes · " + category.label, 0, "track", null, true);
+}
 const discoverySelections = [
  { name: "Les classiques du raï", artists: "Cheb Hasni · Cheikha Rimitti · Khaled", tracks: [
   "7HNRvWLRGgrHkxScEyZpV9", "69r64jfxYq5CrtVZL46D5r", "2SR0zBvcRRBbrArL3hVeC3",
@@ -378,7 +405,7 @@ function initializePlayer() {
  for(const event of ["initialization_error","authentication_error","account_error","playback_error"]) player.addListener(event,({message}:any)=>{status.value=message;});
  player.connect().then((ok:boolean)=>{if(!ok)status.value="Connexion au lecteur impossible.";});
 }
-async function search(term: string, label = term, offset = 0, type: "track" | "playlist" = "track", artist: string | null = null) {
+async function search(term: string, label = term, offset = 0, type: "track" | "playlist" = "track", artist: string | null = null, recent = false) {
  const cleaned = term.trim();
  if (!cleaned) return;
  const version = ++searchVersion;
@@ -386,6 +413,7 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   activeQuery = cleaned;
   activeType = type;
   activeArtist = artist;
+  recentReleases.value = recent;
   searchLabel.value = label.trim();
   tracks.value = [];
   nextOffset.value = null;
@@ -403,8 +431,10 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   const page = result.items.filter((item: any) =>
    item?.id && item.uri && item.external_urls?.spotify && !seen.has(item.id)
    && (!artist || item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)))
+   && (!recent || isRecent(item))
   );
-  tracks.value = [...tracks.value, ...page];
+  const combined = [...tracks.value, ...page];
+  tracks.value = recent ? combined.sort((a, b) => recentDate(b).localeCompare(recentDate(a))) : combined;
   nextOffset.value = result.next ? offset + result.limit : null;
  } catch (error) {
   if (version === searchVersion) {
@@ -417,6 +447,7 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
 async function openDiscovery(selection: typeof discoverySelections[number]) {
  const version = ++searchVersion;
  selectedDiscovery.value = selection.name;
+ recentReleases.value = false;
  selectedCategory.value = null;
  selectedArtist.value = null;
  query.value = "";
@@ -749,6 +780,14 @@ onUnmounted(() => {
       </button>
     </div>
   </section>
+  <section class="home-section" aria-labelledby="home-new-releases">
+    <h2 id="home-new-releases">Sorties récentes françaises</h2>
+    <div class="home-genres">
+      <button v-for="category in frenchGenres" :key="category.label" type="button" class="french-release-card" @click="browseRecent(category)">
+        <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}<small>90 derniers jours</small></strong>
+      </button>
+    </div>
+  </section>
   <section class="home-section" aria-labelledby="home-library-title">
     <h2 id="home-library-title">Ma musique</h2>
     <div class="home-shortcuts">
@@ -810,6 +849,7 @@ onUnmounted(() => {
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
   <h2 id="result-title">{{ searchLabel }}</h2>
+  <p v-if="recentReleases" class="category-intro">Sorties datées des 90 derniers jours parmi les résultats trouvés. La liste n’est pas exhaustive.</p>
   <div v-if="selectedCategory?.artists" class="artist-options" aria-label="Artistes de la sélection">
     <button v-for="artist in selectedCategory.artists" :key="artist" type="button"
       :aria-pressed="selectedArtist === artist" @click="browseArtist(artist)">{{ artist }}</button>
@@ -824,6 +864,7 @@ onUnmounted(() => {
     <div>
       <p class="track-title">{{ track.name }}</p>
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      <p v-if="recentReleases && recentDate(track)" class="release-date">Sortie : {{ recentDate(track).split("-").reverse().join("/") }}</p>
     </div>
     <div class="track-actions">
       <button class="track-play" type="button" :aria-label="'Lire ' + track.name"
@@ -847,7 +888,7 @@ onUnmounted(() => {
     </div>
   </div>
   <button class="more-results" v-if="nextOffset !== null" :disabled="searching"
-    @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist)">
+    @click="search(activeQuery, searchLabel, nextOffset, activeType, activeArtist, recentReleases)">
     {{ activeType === "playlist" ? "Plus de playlists" : "Plus de morceaux" }}
   </button>
 </section>
@@ -1956,4 +1997,10 @@ onUnmounted(() => {
 .naila-shell .universe-group-3 { background:#3d4160; }
 .universe-group .genres { padding:8px 0 2px; }
 .naila-shell .explore-universe-link { display:flex; align-items:center; justify-content:space-between; width:100%; border-color:var(--naila-line); text-align:left; }
+
+.naila-shell .home-genre-6 { background:#34445f; }
+.naila-shell .home-genre-7 { background:#644155; }
+.naila-shell .french-release-card { background:#433351; }
+.french-release-card small { display:block; font-size:.72rem; color:#e4d7ed; font-weight:500; margin-top:4px; }
+.release-date { font-size:.76rem; color:var(--naila-muted); }
 </style>
