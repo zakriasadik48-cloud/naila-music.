@@ -881,7 +881,12 @@ onUnmounted(() => {
         </button>
       </div>
       <button class="queue-repeat" type="button" :aria-pressed="repeatOne"
-        :disabled="!ready || playbackPending" @click="toggleRepeatOne">Répéter ce morceau</button>
+        :disabled="!ready || playbackPending" aria-label="Répéter ce morceau" @click="toggleRepeatOne">
+        <svg class="repeat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>
+          <path d="m11 10 1-1v6" />
+        </svg><span>Répéter</span>
+      </button>
     </div>
   </template>
   <div v-else class="player-empty">
@@ -1837,4 +1842,25 @@ onUnmounted(() => {
 .mini-track-info > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mini-track-info > span { color: var(--naila-muted); font-size: .8rem; }
 .naila-shell .mini-toggle { flex: none; min-width: 48px; }
+
+.naila-shell .queue-repeat { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.repeat-icon { width: 20px; height: 20px; flex: none; }
+@media (max-width: 639px) {
+  .record-sleeve {
+    width: min(76%, 290px);
+    width: min(76%, 290px, 34svh);
+    border-radius: 17px;
+  }
+  .record-info { width: min(100%, 350px); margin: 12px auto 8px; }
+  .record-info h3 { font-size: clamp(1.15rem, 4.7vw, 1.55rem); }
+  .record-info p { font-size: .9rem; }
+  .player-controls { box-sizing: border-box; width: min(100%, 350px); margin-inline: auto; padding: 3px 12px 5px; border-radius: 16px; }
+  .transport { grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); gap: 6px; margin-top: 5px; }
+  .naila-shell .play-control { width: 52px; height: 52px; }
+  .naila-shell .transport-step { min-height: 44px; gap: 3px; padding-block: 4px; font-size: .75rem; }
+  .play-symbol { width: 19px; height: 20px; }
+  .step-icon { width: 15px; height: 15px; }
+  .naila-shell .queue-repeat { width: fit-content; min-height: 44px; margin-top: 2px; padding: 4px 12px; }
+  .queue-panel { margin-top: 10px; }
+}
 </style>
