@@ -985,7 +985,22 @@ onUnmounted(() => {
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
-<button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
+<template v-if="!connected">
+<section class="guest-radio" aria-labelledby="guest-title">
+ <h2 id="guest-title">Écouter sans compte</h2>
+ <p>Radios musicales en direct · Radio France. Choisis une station pour ouvrir son lecteur officiel.</p>
+ <div class="guest-stations">
+  <a href="https://embed.radiofrance.fr/mouv/player?id_station=6" target="_blank" rel="noopener noreferrer">Mouv’ · Rap et hip-hop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=95" target="_blank" rel="noopener noreferrer">FIP Hip-Hop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=78" target="_blank" rel="noopener noreferrer">FIP Pop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=69" target="_blank" rel="noopener noreferrer">FIP Monde</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=70" target="_blank" rel="noopener noreferrer">FIP Nouveautés</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=7" target="_blank" rel="noopener noreferrer">FIP · Tous styles</a>
+ </div>
+ <p>Écoute en direct, sans choix de titre à la demande. Les lecteurs s’ouvrent dans un autre onglet.</p>
+</section>
+<button class="connect-button" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
+</template>
 <template v-else>
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
@@ -2407,4 +2422,8 @@ onUnmounted(() => {
   .naila-shell .mini-track { padding-block: 2px; }
   .mini-track img { width: 40px; height: 40px; }
 }
+.guest-radio { margin: 12px 0 20px; padding: 14px; border: 1px solid var(--naila-line); border-radius: 16px; }
+.guest-radio p { color: var(--naila-muted); font-size: .85rem; line-height: 1.5; }
+.guest-stations { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.guest-stations a { display: flex; align-items: center; min-height: 44px; padding: 8px; border: 1px solid var(--naila-line); border-radius: 12px; color: var(--naila-accent); text-decoration: none; overflow-wrap: anywhere; }
 </style>
