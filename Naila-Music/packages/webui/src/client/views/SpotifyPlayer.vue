@@ -227,7 +227,9 @@ type CatalogEntry = { id: string; name: string; uri: string; images?: { url: str
 const searchType = ref<SearchType>("track");
 const artistProfile = ref<CatalogEntry | null>(null);
 const albumProfile = ref<CatalogEntry | null>(null);
-const catalogProfile = computed(() => resultsView.value === "recherche" ? albumProfile.value ?? artistProfile.value : null);
+const playlistProfile = ref<CatalogEntry | null>(null);
+const playlistAccessDenied = ref(false);
+const catalogProfile = computed(() => resultsView.value === "recherche" ? playlistProfile.value ?? albumProfile.value ?? artistProfile.value : null);
 const activeType = ref<SearchType>("track");
 let activeArtist: string | null = null;
 let catalogSearchQuery = "";
@@ -261,6 +263,7 @@ function submitSearch() {
  selectedArtist.value = null;
  artistProfile.value = null;
  albumProfile.value = null;
+ playlistProfile.value = null;
  void search(query.value, query.value, 0, searchType.value);
 }
 function chooseSearchType(type: SearchType) {
@@ -277,6 +280,11 @@ function openAlbumProfile(album: CatalogEntry) {
  if (!artistProfile.value) catalogSearchQuery = activeQuery;
  albumProfile.value = album;
  void search(album.id, album.name);
+}
+function openPlaylistProfile(playlist: CatalogEntry) {
+ catalogSearchQuery = activeQuery;
+ playlistProfile.value = playlist;
+ void search(playlist.id, playlist.name);
 }
 function showArtistCatalog(type: "track" | "album") {
  const artist = artistProfile.value;
@@ -299,6 +307,8 @@ function clearResults() {
  searchLabel.value = "";
  artistProfile.value = null;
  albumProfile.value = null;
+ playlistProfile.value = null;
+ playlistAccessDenied.value = false;
  tracks.value = [];
  nextOffset.value = null;
  selectedCategory.value = null;
@@ -456,7 +466,7 @@ function showUnfinishedSignIn() {
   status.value = "Spotify n’a pas terminé la connexion. Réessaie dans le même onglet Safari.";
  }
 }
-async function authorize() {
+async function authorize(readPlaylists = false) {
  connecting.value = true;
  status.value = "Ouverture de la connexion…";
  try {
@@ -466,7 +476,7 @@ async function authorize() {
  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  sessionStorage.setItem("naila_spotify_verifier",verifier);
  sessionStorage.setItem("naila_spotify_state",state);
- location.assign("https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",state,code_challenge_method:"S256",code_challenge:challenge,scope:"streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state"}));
+ location.assign("https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",state,code_challenge_method:"S256",code_challenge:challenge,scope:"streaming user-read-private user-read-email user-read-playback-state user-modify-playback-state" + (readPlaylists ? " playlist-read-private" : "")}));
  } catch { connecting.value = false; status.value="Impossible d’ouvrir Spotify depuis ce navigateur."; }
 }
 async function restoreSession(credentials?: { code: string; verifier: string }) {
@@ -578,6 +588,7 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
  if (!cleaned) return;
  const version = ++searchVersion;
  const album = resultsView.value === "recherche" ? albumProfile.value : null;
+ const playlist = resultsView.value === "recherche" ? playlistProfile.value : null;
  const profile = resultsView.value === "recherche" && !album ? artistProfile.value : null;
  if (offset === 0) {
   activeQuery = cleaned;
@@ -590,6 +601,7 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
  }
  searching.value = true;
  searchError.value = "";
+ playlistAccessDenied.value = false;
  if (offset === 0 && (resultsView.value !== "recherche" || catalogProfile.value)) {
   void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
  }
@@ -597,13 +609,24 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
   const params = new URLSearchParams({ q: cleaned, type, limit: "10", offset: String(offset) });
   const pagination = new URLSearchParams({ limit: "10", offset: String(offset) });
   let result;
-  if (album) result = await api("albums/" + encodeURIComponent(album.id) + "/tracks?" + pagination);
+  if (playlist) {
+   pagination.set("limit", "50");
+   result = await api("playlists/" + encodeURIComponent(playlist.id) + "/items?" + pagination);
+  } else if (album) result = await api("albums/" + encodeURIComponent(album.id) + "/tracks?" + pagination);
   else if (profile && type === "album") result = await api("artists/" + encodeURIComponent(profile.id) + "/albums?" + pagination);
   else result = (await api("search?" + params))[type + "s"];
   if (version !== searchVersion) return;
   const seen = new Set(tracks.value.map(track => track.id));
   if (!Array.isArray(result?.items)) throw Error("Spotify n’a pas renvoyé de résultats exploitables.");
-  const page = result.items.filter((item: any) =>
+  const page = playlist ? result.items.map((entry: any, index: number) => {
+   const item = entry?.item ?? entry?.track;
+   return {
+    ...item,
+    name: item?.name || "Élément indisponible",
+    playlistPosition: offset + index,
+    unavailable: entry?.is_local || item?.is_local || item?.type !== "track" || !item?.uri || item?.is_playable === false,
+   };
+  }) : result.items.filter((item: any) =>
    item?.id && item.uri && item.external_urls?.spotify && !seen.has(item.id) && item.is_playable !== false
    && (!profile || type !== "track" || item.artists?.some((entry: { id: string }) => entry.id === profile.id))
    && (!artist || item.artists?.some((entry: { name: string }) => artistKey(entry.name) === artistKey(artist)))
@@ -615,7 +638,9 @@ async function search(term: string, label = term, offset = 0, type: SearchType =
  } catch (error) {
   if (version === searchVersion) {
    const message = error instanceof Error ? error.message : "";
-   searchError.value = message === "Spotify : erreur 429" ? "Spotify limite temporairement les recherches. Réessaie dans un instant."
+   playlistAccessDenied.value = Boolean(playlist && message === "Spotify : erreur 403");
+   searchError.value = playlistAccessDenied.value ? "Ce compte peut consulter le contenu des playlists qu’il possède ou auxquelles il collabore, après autorisation de lecture."
+    : message === "Spotify : erreur 429" ? "Spotify limite temporairement les recherches. Réessaie dans un instant."
     : message === "Spotify : erreur 403" && profile && type === "album" ? "La discographie est indisponible pour cette session Spotify."
     : "La recherche est indisponible. Réessaie dans un instant.";
   }
@@ -662,7 +687,7 @@ function normalizeQueue(items: readonly unknown[]) {
  return [...unique.values()];
 }
 
-async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string }) {
+async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string; offset?: { position: number } }) {
  if (!device) throw Error("Le lecteur est indisponible.");
  await api("me/player/play?device_id=" + encodeURIComponent(device), {
   method: "PUT",
@@ -703,13 +728,15 @@ function preserveEarlierTracks(before: FavoriteTrack[], after: FavoriteTrack[]) 
 
 async function play(
  item: { uri: string },
- context = false,
+ context: boolean | { uri: string; position: number } = false,
  source: readonly unknown[] = tracks.value,
  includeStaged = true,
 ) {
  await runPlaybackAction(async () => {
   if (context) {
-   await startPlayback({ context_uri: item.uri });
+   await startPlayback(typeof context === "object"
+    ? { context_uri: context.uri, offset: { position: context.position } }
+    : { context_uri: item.uri });
    resultQueue.value = [];
    stagedQueue.value = [];
    queueNeedsPlayback.value = false;
@@ -945,7 +972,7 @@ onUnmounted(() => {
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
-<button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
+<button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
 <template v-else>
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
@@ -1063,14 +1090,14 @@ onUnmounted(() => {
   <button class="explore-universe-link" type="button" @click="openCategories()">Voir tous les univers <span aria-hidden="true">→</span></button>
 </section>
 <section v-if="searchLabel" v-show="view === resultsView" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
-  <button class="results-back" type="button" @click="returnFromResults">{{ catalogProfile ? (albumProfile ? (artistProfile ? "← Discographie" : "← Résultats albums") : "← Résultats artistes") : resultsOrigin === "mix" ? "← Retour aux sélections" : resultsOrigin === "recherche" ? "← Nouvelle recherche" : "← Retour aux catégories" }}</button>
+  <button class="results-back" type="button" @click="returnFromResults">{{ catalogProfile ? (playlistProfile ? "← Résultats playlists" : albumProfile ? (artistProfile ? "← Discographie" : "← Résultats albums") : "← Résultats artistes") : resultsOrigin === "mix" ? "← Retour aux sélections" : resultsOrigin === "recherche" ? "← Nouvelle recherche" : "← Retour aux catégories" }}</button>
   <header v-if="catalogProfile" class="artist-profile">
     <img v-if="catalogProfile.images?.[0]?.url" :src="catalogProfile.images[0].url" alt="">
     <h2 id="result-title">{{ catalogProfile.name }}</h2>
   </header>
   <h2 v-else id="result-title">{{ searchLabel }}</h2>
-  <div v-if="albumProfile && catalogProfile" class="artist-options search-filters">
-    <button type="button" :disabled="!ready || playbackPending" @click="play(albumProfile, true)">Lire l’album</button>
+  <div v-if="(albumProfile || playlistProfile) && catalogProfile" class="artist-options search-filters">
+    <button type="button" :disabled="!ready || playbackPending" @click="play(catalogProfile, true)">{{ playlistProfile ? "Lire la playlist" : "Lire l’album" }}</button>
   </div>
   <div v-else-if="catalogProfile" class="artist-options search-filters" role="group" aria-label="Catalogue de l’artiste">
     <button type="button" :aria-pressed="activeType === 'track'" @click="showArtistCatalog('track')">Titres</button>
@@ -1088,25 +1115,27 @@ onUnmounted(() => {
   <p v-if="searchError" role="alert">{{ searchError }}</p>
   <p v-else-if="searching" role="status">Recherche en cours…</p>
   <p v-else-if="!tracks.length">{{ searchTypes[activeType].empty }}</p>
-  <div v-for="track in tracks" :key="track.id" class="track catalog-result">
+  <button v-if="playlistAccessDenied" type="button" :disabled="connecting" @click="authorize(true)">Autoriser la lecture de mes playlists</button>
+  <div v-for="track in tracks" :key="track.playlistPosition ?? track.id" class="track catalog-result">
     <img v-if="(track.album?.images ?? track.images)?.[0]" :src="(track.album?.images ?? track.images)[0].url" alt="" loading="lazy">
     <span v-else class="track-art-placeholder" aria-hidden="true"></span>
     <div>
       <p class="track-title">{{ track.name }}</p>
       <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
       <p v-if="activeType === 'album' && track.release_date">{{ track.release_date.slice(0, 4) }} · {{ track.album_type === "single" ? "Single" : track.album_type === "compilation" ? "Compilation" : "Album" }}</p>
-      <a v-if="track.external_urls?.spotify" class="catalog-link" :aria-label="track.name + ' sur Spotify'"
-        :href="track.external_urls.spotify" target="_blank" rel="noopener noreferrer">Source</a>
+      <p v-if="track.unavailable">Lecture indisponible dans Naila</p>
       <p v-if="recentReleases && recentDate(track)" class="release-date">Sortie : {{ recentDate(track).split("-").reverse().join("/") }}</p>
     </div>
     <div class="track-actions">
-      <button v-if="activeType === 'artist' || activeType === 'album'" class="artist-open" type="button"
-        :aria-label="'Ouvrir ' + track.name" @click="activeType === 'artist' ? openArtistProfile(track) : openAlbumProfile(track)">Ouvrir</button>
-      <button v-else class="track-play" type="button" :aria-label="'Lire ' + track.name"
-        :disabled="!ready || playbackPending" @click="play(track, activeType === 'playlist')">
+      <button v-if="activeType !== 'track' && resultsView === 'recherche'" class="artist-open" type="button"
+        :aria-label="'Ouvrir ' + track.name"
+        @click="activeType === 'artist' ? openArtistProfile(track) : activeType === 'album' ? openAlbumProfile(track) : openPlaylistProfile(track)">Ouvrir</button>
+      <button v-else-if="!track.unavailable" class="track-play" type="button" :aria-label="'Lire ' + track.name"
+        :disabled="!ready || playbackPending"
+        @click="play(track, playlistProfile && catalogProfile ? { uri: playlistProfile.uri, position: track.playlistPosition } : activeType === 'playlist')">
         <span aria-hidden="true"></span>
       </button>
-      <template v-if="activeType === 'track'">
+      <template v-if="activeType === 'track' && !track.unavailable">
         <button class="favorite-button" type="button" :aria-pressed="isFavorite(track)"
           :aria-label="'Favori : ' + track.name"
           @click="toggleFavorite(track)">
@@ -1127,11 +1156,20 @@ onUnmounted(() => {
     {{ searchTypes[activeType].more }}
   </button>
   <footer v-if="tracks.length || catalogProfile" class="catalog-attribution">
-    <a v-if="catalogProfile" :href="catalogProfile.external_urls.spotify" target="_blank" rel="noopener noreferrer"
-      :aria-label="catalogProfile.name + ' sur Spotify'">
-      <img src="/spotify-attribution.svg" alt="Spotify">
-    </a>
-    <img v-else src="/spotify-attribution.svg" alt="Données fournies par Spotify">
+    <img src="/spotify-attribution.svg" alt="Données fournies par Spotify">
+    <details class="catalog-credits" :key="searchLabel">
+      <summary>Crédits</summary>
+      <ul>
+        <li v-if="catalogProfile">
+          <a :href="catalogProfile.external_urls.spotify" target="_blank" rel="noopener noreferrer">{{ catalogProfile.name }} sur Spotify</a>
+        </li>
+        <template v-for="track in tracks" :key="track.playlistPosition ?? track.id">
+          <li v-if="track.external_urls?.spotify">
+            <a :href="track.external_urls.spotify" target="_blank" rel="noopener noreferrer">{{ track.name }} sur Spotify</a>
+          </li>
+        </template>
+      </ul>
+    </details>
   </footer>
 </section>
 </div>
@@ -1342,6 +1380,16 @@ onUnmounted(() => {
             </div>
           </details>
         </div>
+        <details v-if="playlist.tracks.length" class="saved-playlist-tracks">
+          <summary>Voir les titres</summary>
+          <ol>
+            <li v-for="(track, index) in playlist.tracks" :key="track.id + ':' + index">
+              <button type="button" :disabled="!ready || playbackPending" @click="play(track, false, playlist.tracks, false)">
+                {{ track.name }}<span v-if="track.artists.length"> · {{ track.artists.join(", ") }}</span>
+              </button>
+            </li>
+          </ol>
+        </details>
       </li>
     </ul>
   </section>
@@ -1560,10 +1608,20 @@ onUnmounted(() => {
   margin-block: 8px 12px;
 }
 .artist-profile img { width: 64px; height: 64px; object-fit: contain; }
-.catalog-attribution { display: flex; justify-content: flex-end; margin-top: 12px; }
-.catalog-attribution a { display: inline-flex; min-height: 44px; align-items: center; }
-.catalog-attribution img { display: block; width: 70px; height: auto; align-self: center; }
-.catalog-link { color: var(--naila-muted); font-size: .82rem; }
+.catalog-attribution { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; margin-top: 16px; }
+.catalog-attribution img { display: block; width: 70px; height: auto; margin-block: 4px; }
+.catalog-credits { color: var(--naila-muted); font-size: .82rem; }
+.catalog-credits summary { cursor: pointer; }
+.catalog-credits a { color: var(--naila-text); }
+.saved-playlist-tracks { grid-column: 2 / -1; }
+.saved-playlist-tracks summary { cursor: pointer; min-height: 44px; align-content: center; }
+.saved-playlist-tracks ol { padding-inline-start: 20px; }
+.naila-shell .saved-playlist-tracks button {
+  min-height: 44px;
+  padding-inline: 8px;
+  text-align: start;
+  white-space: normal;
+}
 .catalog-result.track img { object-fit: contain; border-radius: 0; }
 .track {
   display: grid;
