@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { normalizeTrack, type FavoriteTrack } from "./useFavoriteTracks";
 
-export type LocalPlaylist = { id: string; name: string; tracks: FavoriteTrack[] };
+export type LocalPlaylist = { id: string; name: string; tracks: FavoriteTrack[]; pinned: boolean };
 export type ListeningEntry = { track: FavoriteTrack; playedAt: number };
 
 type Library = { playlists: LocalPlaylist[]; history: ListeningEntry[] };
@@ -44,7 +44,7 @@ function readLibrary(key: string): Library {
   if (typeof id !== "string" || !id || !name || playlistIds.has(id)) continue;
   const tracks = trackList(playlist?.tracks);
   if (!tracks.length) continue;
-  playlists.push({ id, name, tracks });
+  playlists.push({ id, name, tracks, pinned: playlist?.pinned === true });
   playlistIds.add(id);
  }
 
@@ -68,7 +68,7 @@ function readLibrary(key: string): Library {
 
 export function useMusicLibrary() {
  const library = ref<Library>(emptyLibrary());
- const playlists = computed(() => library.value.playlists);
+ const playlists = computed(() => [...library.value.playlists].sort((a, b) => Number(b.pinned) - Number(a.pinned)));
  const history = computed(() => library.value.history);
  const libraryStatus = ref("");
  let storageKey: string | undefined;
@@ -135,7 +135,7 @@ export function useMusicLibrary() {
   }
   return updateLibrary(saved => ({
    ...saved,
-   playlists: [{ id: crypto.randomUUID(), name: title, tracks }, ...saved.playlists],
+   playlists: [{ id: crypto.randomUUID(), name: title, tracks, pinned: false }, ...saved.playlists],
   }), "Impossible d’enregistrer ta playlist sur cet appareil.");
  }
 
@@ -152,6 +152,16 @@ export function useMusicLibrary() {
     playlists: saved.playlists.map(playlist => playlist.id === id ? { ...playlist, name: title } : playlist),
    };
   }, "Impossible de renommer ta playlist sur cet appareil.");
+ }
+
+ async function togglePlaylistPin(id: string): Promise<boolean> {
+  return updateLibrary(saved => {
+   if (!saved.playlists.some(playlist => playlist.id === id)) return;
+   return {
+    ...saved,
+    playlists: saved.playlists.map(playlist => playlist.id === id ? { ...playlist, pinned: !playlist.pinned } : playlist),
+   };
+  }, "Impossible de modifier l’épinglage de ta playlist sur cet appareil.");
  }
 
  async function deletePlaylist(id: string): Promise<boolean> {
@@ -186,5 +196,5 @@ export function useMusicLibrary() {
   window.removeEventListener("storage", onStorageChange);
  });
 
- return { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, deletePlaylist, recordTrack };
+ return { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack };
 }
