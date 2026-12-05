@@ -102,6 +102,8 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Années 2010", query: "year:2010-2019" },
  ] },
 ];
+const homeGenreLabels = ["Raï", "Chaâbi marocain", "Chaâbi algérien", "Kabyle", "Gnawa", "Rap maghrébin"];
+const homeGenres = homeGenreLabels.flatMap(label => categoryGroups[0].items.filter(category => category.label === label));
 const discoverySelections = [
  { name: "Les classiques du raï", artists: "Cheb Hasni · Cheikha Rimitti · Khaled", tracks: [
   "7HNRvWLRGgrHkxScEyZpV9", "69r64jfxYq5CrtVZL46D5r", "2SR0zBvcRRBbrArL3hVeC3",
@@ -718,21 +720,30 @@ onUnmounted(() => {
 <template v-else>
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
-  <div class="discovery-cards">
-    <button type="button" @click="selectView('explorer')">
-      <strong>Scènes du Maghreb</strong>
-      <span>Explorez les cultures</span>
+  <div class="home-hero">
+    <button class="home-feature home-feature-culture" type="button" @click="selectView('explorer')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg>
+      <strong>Scènes du Maghreb</strong><span>Explorez les cultures</span>
     </button>
-    <button type="button" @click="selectView('favoris')">
-      <strong>Ma musique</strong>
-      <span>Retrouvez vos favoris et playlists</span>
+    <button class="home-feature home-feature-selection" type="button" @click="selectView('explorer'); openDiscovery(discoverySelections[0])">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg>
+      <strong>Sélections Naila</strong><span>Les classiques du raï</span>
     </button>
   </div>
-  <section class="discover" aria-labelledby="home-genres">
-    <h2 id="home-genres">Explorer les univers</h2>
-    <div class="genres">
-      <button v-for="category in categoryGroups[0].items" :key="category.label" type="button"
-        @click="selectView('explorer'); browseGenre(category)">{{ category.label }}</button>
+  <section class="home-section" aria-labelledby="home-genres">
+    <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="selectView('explorer')">Tout voir</button></header>
+    <div class="home-genres">
+      <button v-for="(category, index) in homeGenres" :key="category.label" type="button" :class="'home-genre-' + index" @click="selectView('explorer'); browseGenre(category)">
+        <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}</strong>
+      </button>
+    </div>
+  </section>
+  <section class="home-section" aria-labelledby="home-library-title">
+    <h2 id="home-library-title">Ma musique</h2>
+    <div class="home-shortcuts">
+      <button type="button" @click="librarySection = 'favoris'; selectView('favoris')"><span aria-hidden="true">♡</span> Favoris</button>
+      <button type="button" @click="librarySection = 'playlists'; selectView('favoris')"><span aria-hidden="true">♫</span> Playlists</button>
+      <button type="button" @click="librarySection = 'historique'; selectView('favoris')"><span aria-hidden="true">◷</span> Historique</button>
     </div>
   </section>
 </section>
@@ -1863,4 +1874,29 @@ onUnmounted(() => {
   .naila-shell .queue-repeat { width: fit-content; min-height: 44px; margin-top: 2px; padding: 4px 12px; }
   .queue-panel { margin-top: 10px; }
 }
+
+.home-page .home-hero { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.naila-shell .home-feature { display:grid; align-content:start; justify-items:start; gap:5px; min-width:0; min-height:116px; padding:12px; text-align:left; overflow-wrap:anywhere; border:1px solid #ffffff25; }
+.home-feature svg { width:27px; height:27px; margin-bottom:3px; color:#f0d7ae; }
+.home-feature strong { font-size:.94rem; line-height:1.2; }
+.home-feature span { color:#eee0f1; font-size:.77rem; font-weight:500; line-height:1.35; }
+.naila-shell .home-feature-culture { background:linear-gradient(145deg,#344d40,#202f29); }
+.naila-shell .home-feature-selection { background:linear-gradient(145deg,#59406d,#2e2043); }
+.home-section { margin-top:20px; }
+.home-section-heading { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:4px; }
+.home-section-heading h2 { margin:0; }
+.naila-shell .home-section-heading button { background:transparent; color:var(--naila-accent); font-size:.8rem; flex:none; padding-inline:5px; }
+.home-genres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.naila-shell .home-genres button { min-width:0; min-height:65px; padding:9px 10px; display:flex; align-items:center; gap:8px; text-align:left; border:1px solid #ffffff20; font-size:.86rem; overflow-wrap:anywhere; }
+.home-note { color:#f6d9ba; font-size:1.2rem; flex:none; }
+.naila-shell .home-genre-0 { background:#563447; }
+.naila-shell .home-genre-1 { background:#59412e; }
+.naila-shell .home-genre-2 { background:#344c49; }
+.naila-shell .home-genre-3 { background:#3d4160; }
+.naila-shell .home-genre-4 { background:#4d3e61; }
+.naila-shell .home-genre-5 { background:#53404b; }
+.home-shortcuts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.naila-shell .home-shortcuts button { display:grid; justify-items:center; gap:3px; min-width:0; min-height:58px; padding:6px 2px; font-size:.75rem; border:1px solid var(--naila-line); }
+.home-shortcuts span { color:var(--naila-accent); font-size:1.2rem; }
+@media(min-width:640px) { .home-genres { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 </style>
