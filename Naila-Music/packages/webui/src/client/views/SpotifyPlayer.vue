@@ -1427,23 +1427,23 @@ onUnmounted(() => {
   </section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner home-nav premium-nav">
-    <button type="button" :aria-pressed="view === 'accueil'" @click="openMainTab('accueil')">
+    <button type="button" :aria-current="(view === 'accueil') ? 'page' : undefined" :aria-pressed="view === 'accueil'" @click="openMainTab('accueil')">
       <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"/></svg></span>
       <span class="premium-nav-label">Accueil</span>
     </button>
-    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="openMainTab('univers')">
+    <button type="button" :aria-current="(view === 'explorer' || view === 'univers') ? 'page' : undefined" :aria-pressed="view === 'explorer' || view === 'univers'" @click="openMainTab('univers')">
       <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5L16 8Z"/></svg></span>
       <span class="premium-nav-label">Explorer</span>
     </button>
-    <button type="button" :aria-pressed="view === 'mix'" @click="openMainTab('mix')">
+    <button type="button" :aria-current="(view === 'mix') ? 'page' : undefined" :aria-pressed="view === 'mix'" @click="openMainTab('mix')">
       <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg></span>
       <span class="premium-nav-label">Mix Naila</span>
     </button>
-    <button type="button" :aria-pressed="view === 'recherche'" @click="openMainTab('recherche')">
+    <button type="button" :aria-current="(view === 'recherche') ? 'page' : undefined" :aria-pressed="view === 'recherche'" @click="openMainTab('recherche')">
       <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
       <span class="premium-nav-label">Recherche</span>
     </button>
-    <button type="button" :aria-pressed="view === 'favoris'" @click="openMainTab('favoris')">
+    <button type="button" :aria-current="(view === 'favoris') ? 'page' : undefined" :aria-pressed="view === 'favoris'" @click="openMainTab('favoris')">
       <span class="premium-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6c0 4.1-4.9 7.7-8.8 11.1C8.1 16.3 3.2 12.7 3.2 8.6a4.7 4.7 0 0 1 8.8-2.3 4.7 4.7 0 0 1 8.8 2.3Z"/></svg></span>
       <span class="premium-nav-label">Ma musique</span>
     </button>
