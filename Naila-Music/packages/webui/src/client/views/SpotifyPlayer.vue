@@ -316,6 +316,7 @@ const queueNeedsPlayback = ref(false);
 const queueStatus = ref("");
 const queuePlaylistName = ref("");
 const repeatOne = ref(false);
+const nativeAdjacent = ref<{ previous?: string; next?: string }>({});
 const nativeSkips = ref({ previous: false, next: false });
 const duration = ref(0);
 const position = ref(0);
@@ -476,6 +477,10 @@ function applyPlayerState(state: any) {
  seekingRestricted.value = Boolean(state?.disallows?.seeking);
  anchorPosition(current.value && Number.isFinite(state?.position) ? state.position : 0);
  nativeQueue.value = normalizeQueue(trackWindow?.next_tracks ?? []);
+ nativeAdjacent.value = {
+  previous: normalizeTrack(trackWindow?.previous_tracks?.at(-1))?.uri,
+  next: normalizeTrack(trackWindow?.next_tracks?.[0])?.uri,
+ };
  repeatOne.value = state?.repeat_mode === 2;
  if (!current.value || !paused.value) void recordTrack(current.value);
  nativeSkips.value = {
@@ -489,7 +494,7 @@ function syncVisiblePlayer() {
  const playerInstance = player;
  const revision = playerStateRevision;
  void playerInstance.getCurrentState().then((state: any) => {
-  if (player === playerInstance && playerStateRevision === revision && !playbackPending.value) {
+  if (player === playerInstance && ready.value && playerStateRevision === revision && !playbackPending.value) {
    applyPlayerState(state);
   }
  }).catch(() => {});
@@ -499,11 +504,23 @@ function initializePlayer() {
  if(disposed || player) return;
  // Let the official SDK publish the current artwork, metadata and media controls.
  player=new sdkWindow.Spotify.Player({name:"Naila Music",enableMediaSession:true,getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
- player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
- player.addListener("not_ready",()=>{ready.value=false;device="";cancelPositionPreview();});
+ player.addListener("ready", ({ device_id }: any) => {
+  device = device_id;
+  ready.value = true;
+  status.value = "Lecteur prêt.";
+  syncVisiblePlayer();
+ });
+ player.addListener("not_ready", () => {
+  playerStateRevision++;
+  ready.value = false;
+  device = "";
+  cancelPositionPreview();
+ });
  player.addListener("player_state_changed", applyPlayerState);
  progressTimer ??= window.setInterval(tickPosition, 250);
  document.addEventListener("visibilitychange", syncVisiblePlayer);
+ window.addEventListener("focus", syncVisiblePlayer);
+ window.addEventListener("pageshow", syncVisiblePlayer);
  player.addListener("autoplay_failed", () => {
   status.value = "Appuie sur Reprendre dans le lecteur pour lancer la lecture.";
  });
@@ -599,6 +616,7 @@ async function startPlayback(selection: { uris: string[]; position_ms?: number }
 async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: string, activate = true) {
  if (!ready.value || !player || playbackPending.value) return;
  playbackPending.value = true;
+ playerStateRevision++;
  status.value = "Lecteur prêt.";
  try {
   if (activate) await player.activateElement();
@@ -777,15 +795,14 @@ async function saveQueueAsPlaylist() {
 async function changeTrack(direction: "previous" | "next") {
  const previous = direction === "previous";
  if (!(previous ? canGoPrevious.value : canGoNext.value)) return;
- const index = resultIndex.value;
- const queue = resultQueue.value;
  await runPlaybackAction(async () => {
-  if (index >= 0) {
-   const target = index + (previous ? -1 : 1);
-   if (queue[target]) {
-    await startQueue(queue, target);
-    return;
-   }
+  const index = resultIndex.value;
+  const queue = resultQueue.value;
+  const target = index + (previous ? -1 : 1);
+  const planned = index >= 0 ? queue[target] : undefined;
+  if (planned && planned.uri !== nativeAdjacent.value[direction]) {
+   await startQueue(queue, target);
+   return;
   }
   await (previous ? player.previousTrack() : player.nextTrack());
  }, previous ? "Impossible de lancer le morceau précédent." : "Impossible de passer au morceau suivant.");
@@ -851,6 +868,8 @@ onMounted(async () => {
 onUnmounted(() => {
  window.removeEventListener("pageshow", showUnfinishedSignIn);
  document.removeEventListener("visibilitychange", syncVisiblePlayer);
+ window.removeEventListener("focus", syncVisiblePlayer);
+ window.removeEventListener("pageshow", syncVisiblePlayer);
  if (progressTimer !== undefined) window.clearInterval(progressTimer);
  disposed = true;
  player?.disconnect();

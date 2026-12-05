@@ -1,5 +1,7 @@
 name: Spotify validation
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [spotify-only-migration, naila-premium-compact-mobile, naila-playback-reliability]
 jobs:
