@@ -447,7 +447,8 @@ function syncVisiblePlayer() {
 
 function initializePlayer() {
  if(disposed || player) return;
- player=new sdkWindow.Spotify.Player({name:"Naila Music",getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
+ // Let the official SDK publish the current artwork, metadata and media controls.
+ player=new sdkWindow.Spotify.Player({name:"Naila Music",enableMediaSession:true,getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
  player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
  player.addListener("not_ready",()=>{ready.value=false;device="";cancelPositionPreview();});
  player.addListener("player_state_changed", applyPlayerState);
