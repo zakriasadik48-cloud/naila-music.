@@ -32,7 +32,7 @@ function coverUrl(value: unknown): string | undefined {
  }
 }
 
-function normalizeTrack(value: unknown): FavoriteTrack | undefined {
+export function normalizeTrack(value: unknown): FavoriteTrack | undefined {
  const item = asRecord(value);
  const uri = trackUri(item);
  if (!item || !uri || typeof item.name !== "string" || !item.name.trim()) return;

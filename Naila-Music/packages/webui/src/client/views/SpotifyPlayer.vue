@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
-import { useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
+import { normalizeTrack, useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
+import { useMusicLibrary, type LocalPlaylist, type ListeningEntry } from "@/composables/useMusicLibrary";
 const clientId = "a81111100b2b427ebeb1f23b27a1d879";
 const redirect = "https://naila-music.onrender.com/spotify/callback";
 const status = ref("Connecte ton compte musical.");
@@ -101,6 +102,18 @@ const categoryGroups: { label: string; items: Category[] }[] = [
   { label: "Années 2010", query: "year:2010-2019" },
  ] },
 ];
+const discoverySelections = [
+ { name: "Les classiques du raï", artists: "Cheb Hasni · Cheikha Rimitti · Khaled", tracks: [
+  "7HNRvWLRGgrHkxScEyZpV9", "69r64jfxYq5CrtVZL46D5r", "2SR0zBvcRRBbrArL3hVeC3",
+ ] },
+ { name: "Voix de Kabylie", artists: "Idir · Matoub Lounès · Aït Menguellet", tracks: [
+  "06eEMrvlkBmLLaezDSDcEl", "1xqbB4hcMfj2nSHVSEvMT8", "4JGDzAJ0tE3d628SZLgCtz",
+ ] },
+ { name: "Les rythmes gnawa", artists: "Hamid El Kasri · Majid Bekkas · Mahmoud Guinia", tracks: [
+  "5cUl2Mva55DQhY8IoCBlNV", "3f4OposXKIAxQSQeDR7M91", "3xvilq4J4yEf5ARDtqKGAu",
+ ] },
+] as const;
+const selectedDiscovery = ref("");
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
 const resultsSection = ref<HTMLElement | null>(null);
@@ -118,6 +131,7 @@ function browseArtist(artist: string) {
  void search('artist:"' + artist + '"', selectedCategory.value?.label ?? artist, 0, "track", artist);
 }
 function browseGenre(category: Category) {
+ selectedDiscovery.value = "";
  selectedCategory.value = category;
  query.value = category.label;
  selectedArtist.value = null;
@@ -130,6 +144,8 @@ function browseGenre(category: Category) {
  void search(filter, category.label, 0, category.playlist ? "playlist" : "track");
 }
 function submitSearch() {
+ if (!query.value.trim()) return;
+ selectedDiscovery.value = "";
  selectedCategory.value = null;
  selectedArtist.value = null;
  void search(query.value);
@@ -138,6 +154,8 @@ type View = "explorer" | "favoris" | "lecteur";
 const view = ref<View>("explorer");
 const viewScroll = { explorer: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
+const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, deletePlaylist, recordTrack } = useMusicLibrary();
+const librarySection = ref<"favoris" | "playlists" | "historique">("favoris");
 function selectView(nextView: View) {
  if (view.value === nextView) return;
  if (view.value !== "lecteur") viewScroll[view.value] = window.scrollY;
@@ -147,10 +165,14 @@ function selectView(nextView: View) {
 const paused = ref(true);
 const cover = ref("");
 const playbackPending = ref(false);
-type QueuedTrack = { uri: string; name?: string; is_playable?: boolean };
-const resultQueue = ref<QueuedTrack[]>([]);
+const resultQueue = ref<FavoriteTrack[]>([]);
+const stagedQueue = ref<FavoriteTrack[]>([]);
+const nativeQueue = ref<FavoriteTrack[]>([]);
+const queueNeedsPlayback = ref(false);
+const queueStatus = ref("");
+const queuePlaylistName = ref("");
+const repeatOne = ref(false);
 const nativeSkips = ref({ previous: false, next: false });
-const nativeNextName = ref("");
 const duration = ref(0);
 const position = ref(0);
 const seekingRestricted = ref(false);
@@ -168,15 +190,17 @@ const resultIndex = computed(() => {
  if (!track) return -1;
  return resultQueue.value.findIndex(item => item.uri === track.uri || item.uri === track.linked_from?.uri);
 });
-const nextTrackName = computed(() => {
+const queueTracks = computed(() => {
+ if (!current.value) return stagedQueue.value;
  const index = resultIndex.value;
- return (index >= 0 ? resultQueue.value[index + 1]?.name : null) || nativeNextName.value;
+ const uri = normalizeTrack(current.value)?.uri;
+ return index >= 0 ? resultQueue.value.slice(index + 1) : nativeQueue.value.filter(track => track.uri !== uri);
 });
+const nextTrackName = computed(() => queueTracks.value[0]?.name ?? "");
 const canGoPrevious = computed(() => resultIndex.value >= 0
  ? resultIndex.value > 0
  : nativeSkips.value.previous);
-const canGoNext = computed(() => nativeSkips.value.next
- || (resultIndex.value >= 0 && resultIndex.value + 1 < resultQueue.value.length));
+const canGoNext = computed(() => resultIndex.value >= 0 ? queueTracks.value.length > 0 : nativeSkips.value.next);
 let token = "", expires = 0, player: any, device = "", disposed = false;
 let refreshing: Promise<string> | null = null;
 const sdkWindow = window as any;
@@ -279,6 +303,10 @@ async function access() {
  if (restored) return restored;
  connected.value = false;
  loadFavorites(undefined);
+ loadLibrary(undefined);
+ stagedQueue.value = [];
+ resultQueue.value = [];
+ queueNeedsPlayback.value = false;
  ready.value = false;
  player?.disconnect();
  player = undefined;
@@ -294,13 +322,17 @@ async function api(path:string, options:RequestInit={}) {
 function applyPlayerState(state: any) {
  playerStateRevision++;
  const trackWindow = state?.track_window;
+ const previousUri = current.value?.uri;
  current.value = trackWindow?.current_track ?? null;
+ if (previousUri !== current.value?.uri) queueNeedsPlayback.value = false;
  cover.value = current.value?.album?.images?.[0]?.url ?? "";
  paused.value = state?.paused ?? true;
  duration.value = current.value && Number.isFinite(state?.duration) ? Math.max(0, state.duration) : 0;
  seekingRestricted.value = Boolean(state?.disallows?.seeking);
  anchorPosition(current.value && Number.isFinite(state?.position) ? state.position : 0);
- nativeNextName.value = trackWindow?.next_tracks?.[0]?.name ?? "";
+ nativeQueue.value = normalizeQueue(trackWindow?.next_tracks ?? []);
+ repeatOne.value = state?.repeat_mode === 2;
+ if (!current.value || !paused.value) void recordTrack(current.value);
  nativeSkips.value = {
   previous: Boolean(trackWindow?.previous_tracks?.length && !state?.disallows?.skipping_prev),
   next: Boolean(trackWindow?.next_tracks?.length && !state?.disallows?.skipping_next),
@@ -368,9 +400,43 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
   if (version === searchVersion) searching.value = false;
  }
 }
+async function openDiscovery(selection: typeof discoverySelections[number]) {
+ const version = ++searchVersion;
+ selectedDiscovery.value = selection.name;
+ selectedCategory.value = null;
+ selectedArtist.value = null;
+ query.value = "";
+ activeType = "track";
+ searchLabel.value = selection.name;
+ searchError.value = "";
+ tracks.value = [];
+ nextOffset.value = null;
+ searching.value = true;
+ void nextTick(() => resultsSection.value?.scrollIntoView({ block: "start" }));
+ const results = await Promise.allSettled(selection.tracks.map(id => api("tracks/" + id)));
+ if (version !== searchVersion) return;
+ tracks.value = results.flatMap(result => {
+  if (result.status !== "fulfilled" || result.value?.is_playable === false || !normalizeTrack(result.value)) return [];
+  return [result.value];
+ });
+ if (tracks.value.length < selection.tracks.length) {
+  searchError.value = tracks.value.length ? "Certains titres de cette sélection sont indisponibles." : "Cette sélection est momentanément indisponible.";
+ }
+ searching.value = false;
+}
 const playbackBatchSize = 50;
 
-async function startPlayback(selection: { uris: string[] } | { context_uri: string }) {
+function normalizeQueue(items: readonly unknown[]) {
+ const unique = new Map<string, FavoriteTrack>();
+ for (const item of items) {
+  if ((item as { is_playable?: boolean } | null)?.is_playable === false) continue;
+  const track = normalizeTrack(item);
+  if (track && !unique.has(track.uri)) unique.set(track.uri, track);
+ }
+ return [...unique.values()];
+}
+
+async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string }) {
  if (!device) throw Error("Le lecteur est indisponible.");
  await api("me/player/play?device_id=" + encodeURIComponent(device), {
   method: "PUT",
@@ -392,25 +458,166 @@ async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: s
  }
 }
 
-async function play(item: QueuedTrack, playlist = false, source: readonly QueuedTrack[] = tracks.value) {
- const queue = playlist ? [] : Array.from(new Map<string, QueuedTrack>(
-  source
-   .filter((track: QueuedTrack) => track?.uri?.startsWith("spotify:track:") && track.is_playable !== false)
-   .map((track: QueuedTrack) => [track.uri, { uri: track.uri, name: track.name }]),
- ).values());
- const index = queue.findIndex(track => track.uri === item.uri);
+async function startQueue(queue: FavoriteTrack[], index: number, positionMs?: number) {
+ const uris = queue.slice(index, index + playbackBatchSize).map(track => track.uri);
+ if (!uris.length) return;
+ await startPlayback(positionMs === undefined ? { uris } : { uris, position_ms: positionMs });
+ resultQueue.value = queue;
+ stagedQueue.value = [];
+ queueNeedsPlayback.value = false;
+}
+
+function preserveEarlierTracks(before: FavoriteTrack[], after: FavoriteTrack[]) {
+ const upcomingUris = new Set(after.map(track => track.uri));
+ return before.filter(track => !upcomingUris.has(track.uri));
+}
+
+async function play(
+ item: { uri: string },
+ playlist = false,
+ source: readonly unknown[] = tracks.value,
+ includeStaged = true,
+) {
  await runPlaybackAction(async () => {
-  const selection = playlist
-   ? { context_uri: item.uri }
-   : { uris: index < 0 ? [item.uri] : queue.slice(index, index + playbackBatchSize).map(track => track.uri) };
-  await startPlayback(selection);
-  resultQueue.value = index < 0 && !playlist ? [{ uri: item.uri, name: item.name }] : queue;
+  if (playlist) {
+   await startPlayback({ context_uri: item.uri });
+   resultQueue.value = [];
+   stagedQueue.value = [];
+   queueNeedsPlayback.value = false;
+  } else {
+   const chosen = normalizeTrack(item);
+   if (!chosen) throw Error();
+   const queue = normalizeQueue(source);
+   const index = queue.findIndex(track => track.uri === chosen.uri);
+   const after = index < 0 ? [] : queue.slice(index + 1);
+   const upcoming = normalizeQueue([chosen, ...(includeStaged ? stagedQueue.value : []), ...after]);
+   const before = preserveEarlierTracks(index < 0 ? [] : queue.slice(0, index), upcoming);
+   const selection = [...before, ...upcoming];
+   await startQueue(selection, before.length);
+  }
+  queueStatus.value = "";
   selectView("lecteur");
  }, "Impossible de lancer la lecture. Réessaie.");
 }
 
 function playFavorite(item: FavoriteTrack) {
- return play(item, false, favorites.value);
+ return play(item, false, favorites.value, false);
+}
+
+function playSavedPlaylist(playlist: LocalPlaylist) {
+ if (playlist.tracks.length) return play(playlist.tracks[0], false, playlist.tracks, false);
+}
+
+async function renameSavedPlaylist(id: string, event: SubmitEvent) {
+ const form = event.target as HTMLFormElement;
+ const name = new FormData(form).get("playlistName");
+ if (typeof name === "string" && await renamePlaylist(id, name)) {
+  form.closest("details")?.removeAttribute("open");
+ }
+}
+
+function playHistory(entry: ListeningEntry) {
+ return play(entry.track, false, [entry.track], false);
+}
+
+function currentQueuePrefix() {
+ const index = resultIndex.value;
+ if (index >= 0) return resultQueue.value.slice(0, index + 1);
+ return normalizeQueue([current.value]);
+}
+
+async function playQueueTrack(index: number) {
+ if (!queueTracks.value[index]) return;
+ const upcoming = queueTracks.value;
+ const prefix = preserveEarlierTracks(currentQueuePrefix(), upcoming);
+ const queue = [...prefix, ...upcoming];
+ await runPlaybackAction(async () => {
+  await startQueue(queue, prefix.length + index);
+  queueStatus.value = "";
+  selectView("lecteur");
+ }, "Impossible de lancer ce morceau de la file.");
+}
+
+async function setUpcomingQueue(tracks: FavoriteTrack[], message: string) {
+ if (playbackPending.value) return;
+ const currentUri = current.value?.uri;
+ if (!currentUri) {
+  stagedQueue.value = tracks;
+  queueStatus.value = message;
+  return;
+ }
+ const prefix = preserveEarlierTracks(currentQueuePrefix(), tracks);
+ if (!prefix.length) return;
+ const newQueue = [...prefix, ...tracks];
+ if (paused.value) {
+  resultQueue.value = newQueue;
+  queueNeedsPlayback.value = true;
+  queueStatus.value = message;
+  return;
+ }
+ await runPlaybackAction(async () => {
+  if (current.value?.uri !== currentUri) throw Error();
+  await startQueue(newQueue, prefix.length - 1, position.value);
+  queueStatus.value = message;
+ }, "Impossible de mettre à jour la file. Réessaie.");
+}
+
+function enqueueTrack(item: unknown, placement: "next" | "end") {
+ const track = normalizeTrack(item);
+ if (!track) return;
+ if (normalizeTrack(current.value)?.uri === track.uri) {
+  queueStatus.value = "Ce morceau est déjà en cours de lecture.";
+  return;
+ }
+ const planned = queueTracks.value.filter(queued => queued.uri !== track.uri);
+ return setUpcomingQueue(
+  placement === "next" ? [track, ...planned] : [...planned, track],
+  placement === "next" ? "Morceau placé en tête de la file." : "Morceau ajouté à la file.",
+ );
+}
+
+function moveQueueTrack(index: number, direction: -1 | 1) {
+ const queue = [...queueTracks.value];
+ const destination = index + direction;
+ if (!queue[index] || !queue[destination]) return;
+ [queue[index], queue[destination]] = [queue[destination], queue[index]];
+ return setUpcomingQueue(queue, "Ordre de la file mis à jour.");
+}
+
+function removeQueueTrack(index: number) {
+ const queue = queueTracks.value;
+ if (!queue[index]) return;
+ return setUpcomingQueue(queue.filter((_, position) => position !== index), "Morceau retiré de la file.");
+}
+
+function shuffleQueue() {
+ const original = queueTracks.value;
+ if (original.length < 2) return;
+ const shuffled = [...original];
+ for (let index = shuffled.length - 1; index > 0; index--) {
+  const other = Math.floor(Math.random() * (index + 1));
+  [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+ }
+ if (shuffled.every((track, index) => track === original[index])) {
+  [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
+ }
+ return setUpcomingQueue(shuffled, "File mélangée.");
+}
+
+async function toggleRepeatOne() {
+ const repeat = !repeatOne.value;
+ await runPlaybackAction(async () => {
+  const params = new URLSearchParams({ state: repeat ? "track" : "off", device_id: device });
+  await api("me/player/repeat?" + params, { method: "PUT" });
+  repeatOne.value = repeat;
+ }, "Impossible de modifier la répétition.", false);
+}
+
+async function saveQueueAsPlaylist() {
+ if (await savePlaylist(queuePlaylistName.value, queueTracks.value)) {
+  queuePlaylistName.value = "";
+  queueStatus.value = "Playlist enregistrée dans ta bibliothèque.";
+ }
 }
 
 async function changeTrack(direction: "previous" | "next") {
@@ -422,7 +629,7 @@ async function changeTrack(direction: "previous" | "next") {
   if (index >= 0) {
    const target = index + (previous ? -1 : 1);
    if (queue[target]) {
-    await startPlayback({ uris: queue.slice(target, target + playbackBatchSize).map(track => track.uri) });
+    await startQueue(queue, target);
     return;
    }
   }
@@ -431,11 +638,19 @@ async function changeTrack(direction: "previous" | "next") {
 }
 
 async function toggle() {
- await runPlaybackAction(() => player.togglePlay(), "Impossible de modifier la lecture.");
+ await runPlaybackAction(async () => {
+  const index = resultIndex.value;
+  if (paused.value && queueNeedsPlayback.value && index >= 0) {
+   await startQueue(resultQueue.value, index, position.value);
+   return;
+  }
+  await player.togglePlay();
+ }, "Impossible de modifier la lecture.");
 }
 async function openPlayer() {
  const profile = await api("me");
  loadFavorites(profile?.id);
+ loadLibrary(profile?.id);
  connected.value = true;
  status.value = "Préparation du lecteur…";
  if (sdkWindow.Spotify) return initializePlayer();
@@ -456,7 +671,7 @@ onMounted(async () => {
    const state = sessionStorage.getItem("naila_spotify_state");
    sessionStorage.removeItem("naila_spotify_verifier");
    sessionStorage.removeItem("naila_spotify_state");
-   history.replaceState(null, "", "/");
+   window.history.replaceState(null, "", "/");
    const code = params.get("code");
    if (params.get("error") === "access_denied") throw Error("L’autorisation a été refusée sur Spotify.");
    if (params.has("error")) throw Error("Spotify a interrompu l’autorisation. Réessaie depuis Naila Music.");
@@ -496,6 +711,8 @@ onUnmounted(() => {
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
+<p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
+<p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
 <button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
 <template v-else>
 <div v-show="view === 'explorer'" class="explore-page">
@@ -506,6 +723,16 @@ onUnmounted(() => {
   </label>
   <button type="submit">Rechercher</button>
 </form>
+<section class="discovery" aria-labelledby="discovery-title">
+  <h2 id="discovery-title">Sélections Naila</h2>
+  <div class="discovery-cards">
+    <button v-for="selection in discoverySelections" :key="selection.name" type="button"
+      :aria-pressed="selectedDiscovery === selection.name" @click="openDiscovery(selection)">
+      <strong>{{ selection.name }}</strong>
+      <span>{{ selection.artists }}</span>
+    </button>
+  </div>
+</section>
 <section class="discover" aria-labelledby="category-title">
   <h2 id="category-title">Catégories musicales</h2>
   <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
@@ -545,6 +772,13 @@ onUnmounted(() => {
           @click="toggleFavorite(track)">
           <span aria-hidden="true">{{ isFavorite(track) ? "♥" : "♡" }}</span>
         </button>
+        <details class="track-menu" name="track-queue-options">
+          <summary :aria-label="'Options pour ' + track.name"><span aria-hidden="true">⋯</span></summary>
+          <div class="track-menu-actions">
+            <button type="button" @click="enqueueTrack(track, 'next')">Lire ensuite</button>
+            <button type="button" @click="enqueueTrack(track, 'end')">Ajouter à la file</button>
+          </div>
+        </details>
       </template>
     </div>
   </div>
@@ -615,11 +849,8 @@ onUnmounted(() => {
           <span>Suivant</span>
         </button>
       </div>
-    </div>
-
-    <div v-if="nextTrackName" class="player-next">
-      <span>À suivre</span>
-      <p>{{ nextTrackName }}</p>
+      <button class="queue-repeat" type="button" :aria-pressed="repeatOne"
+        :disabled="!ready || playbackPending" @click="toggleRepeatOne">Répéter ce morceau</button>
     </div>
   </template>
   <div v-else class="player-empty">
@@ -627,11 +858,64 @@ onUnmounted(() => {
     <p>Choisis un morceau dans Explorer.</p>
     <button type="button" @click="selectView('explorer')">Explorer</button>
   </div>
+  <details class="queue-panel" :open="!current && queueTracks.length > 0">
+    <summary class="queue-summary">
+      <span>À suivre</span>
+      <span v-if="queueTracks.length" class="queue-count">
+        {{ queueTracks.length }} {{ queueTracks.length === 1 ? "morceau" : "morceaux" }}
+      </span>
+    </summary>
+    <div class="queue-body">
+      <template v-if="queueTracks.length">
+        <div class="queue-actions">
+          <button v-if="!current" class="queue-primary" type="button"
+            :disabled="!ready || playbackPending" @click="playQueueTrack(0)">Lire la file</button>
+          <button type="button" :disabled="queueTracks.length < 2 || playbackPending"
+            @click="shuffleQueue">Mélanger la file</button>
+        </div>
+        <ol class="queue-list" aria-label="Morceaux à suivre">
+          <li v-for="(track, index) in queueTracks" :key="track.id + ':' + index">
+            <div class="queue-track">
+              <div class="queue-track-info">
+                <p class="track-title">{{ track.name }}</p>
+                <p v-if="track.artists.length">{{ track.artists.join(", ") }}</p>
+              </div>
+              <div class="queue-track-actions">
+                <button class="track-play" type="button" :aria-label="'Lire ' + track.name"
+                  :disabled="!ready || playbackPending" @click="playQueueTrack(index)"><span aria-hidden="true"></span></button>
+                <button type="button" :aria-label="'Monter ' + track.name"
+                  :disabled="index === 0 || playbackPending" @click="moveQueueTrack(index, -1)"><span aria-hidden="true">↑</span></button>
+                <button type="button" :aria-label="'Descendre ' + track.name"
+                  :disabled="index === queueTracks.length - 1 || playbackPending" @click="moveQueueTrack(index, 1)"><span aria-hidden="true">↓</span></button>
+                <button type="button" :aria-label="'Retirer de la file : ' + track.name"
+                  :disabled="playbackPending" @click="removeQueueTrack(index)"><span aria-hidden="true">×</span></button>
+              </div>
+            </div>
+          </li>
+        </ol>
+        <form class="queue-save" @submit.prevent="saveQueueAsPlaylist">
+          <label for="queue-playlist-name">Nom de la playlist</label>
+          <input id="queue-playlist-name" v-model="queuePlaylistName" type="text" maxlength="80" required>
+          <button class="queue-primary" type="submit"
+            :disabled="!queuePlaylistName.trim()">Enregistrer la file</button>
+        </form>
+      </template>
+      <p v-else-if="nextTrackName">{{ nextTrackName }}</p>
+      <p v-else>La file est vide.</p>
+    </div>
+  </details>
 </section>
-<section v-show="view === 'favoris'" class="favorites-page" aria-labelledby="favorites-title">
+<section v-show="view === 'favoris'" class="favorites-page" aria-labelledby="library-title">
+  <h2 id="library-title">Bibliothèque</h2>
+  <div class="library-switcher" role="group" aria-label="Collections">
+    <button type="button" :aria-pressed="librarySection === 'favoris'" @click="librarySection = 'favoris'">Favoris</button>
+    <button type="button" :aria-pressed="librarySection === 'playlists'" @click="librarySection = 'playlists'">Playlists</button>
+    <button type="button" :aria-pressed="librarySection === 'historique'" @click="librarySection = 'historique'">Historique</button>
+  </div>
+  <section v-if="librarySection === 'favoris'" aria-labelledby="favorites-title">
   <header class="favorites-heading">
     <div>
-      <h2 id="favorites-title">Favoris</h2>
+      <h3 id="favorites-title">Favoris</h3>
       <p v-if="favorites.length">{{ favorites.length }} {{ favorites.length === 1 ? "morceau" : "morceaux" }}</p>
     </div>
     <button v-if="favorites.length" class="play-favorites" type="button" aria-label="Lire tous mes favoris"
@@ -662,9 +946,74 @@ onUnmounted(() => {
           @click="toggleFavorite(favorite)">
           <span aria-hidden="true">{{ isFavorite(favorite) ? "♥" : "♡" }}</span>
         </button>
+        <details class="track-menu" name="track-queue-options">
+          <summary :aria-label="'Options pour ' + favorite.name"><span aria-hidden="true">⋯</span></summary>
+          <div class="track-menu-actions">
+            <button type="button" @click="enqueueTrack(favorite, 'next')">Lire ensuite</button>
+            <button type="button" @click="enqueueTrack(favorite, 'end')">Ajouter à la file</button>
+          </div>
+        </details>
       </div>
     </li>
   </ul>
+  </section>
+  <section v-else-if="librarySection === 'playlists'" class="library-panel" aria-label="Playlists">
+    <div v-if="!playlists.length" class="favorites-empty">
+      <p>Aucune playlist enregistrée.</p>
+      <button type="button" @click="selectView('lecteur')">Ouvrir le lecteur</button>
+    </div>
+    <ul v-else class="favorites-list" aria-label="Playlists enregistrées" role="list">
+      <li v-for="playlist in playlists" :key="playlist.id" class="track">
+        <span class="track-art-placeholder library-placeholder" aria-hidden="true">♫</span>
+        <div>
+          <p class="track-title">{{ playlist.name }}</p>
+          <p>{{ playlist.tracks.length }} {{ playlist.tracks.length === 1 ? "morceau" : "morceaux" }}</p>
+        </div>
+        <div class="track-actions">
+          <button class="track-play" type="button" :aria-label="'Lire ' + playlist.name"
+            :disabled="!ready || playbackPending || !playlist.tracks.length" @click="playSavedPlaylist(playlist)">
+            <span aria-hidden="true"></span>
+          </button>
+          <details class="track-menu" name="playlist-options">
+            <summary :aria-label="'Options pour ' + playlist.name"><span aria-hidden="true">⋯</span></summary>
+            <div class="track-menu-actions">
+              <form class="playlist-rename" @submit.prevent="renameSavedPlaylist(playlist.id, $event)">
+                <label>
+                  Nom de la playlist
+                  <input name="playlistName" type="text" :value="playlist.name" maxlength="80" required>
+                </label>
+                <button type="submit">Renommer</button>
+              </form>
+              <button type="button" @click="deletePlaylist(playlist.id)">Supprimer la playlist</button>
+            </div>
+          </details>
+        </div>
+      </li>
+    </ul>
+  </section>
+  <section v-else class="library-panel" aria-label="Historique Naila">
+    <div v-if="!history.length" class="favorites-empty">
+      <p>Aucun morceau écouté dans Naila Music.</p>
+      <button type="button" @click="selectView('explorer')">Explorer les morceaux</button>
+    </div>
+    <ul v-else class="favorites-list" aria-label="Historique Naila" role="list">
+      <li v-for="(item, index) in history" :key="item.track.id + ':' + item.playedAt + ':' + index" class="track">
+        <img v-if="item.track.image" :src="item.track.image" alt="" loading="lazy">
+        <span v-else class="track-art-placeholder" aria-hidden="true"></span>
+        <div>
+          <p class="track-title">{{ item.track.name }}</p>
+          <p>{{ item.track.artists.join(", ") }}</p>
+          <p class="history-date">{{ new Date(item.playedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) }}</p>
+        </div>
+        <div class="track-actions">
+          <button class="track-play" type="button" :aria-label="'Lire ' + item.track.name"
+            :disabled="!ready || playbackPending" @click="playHistory(item)">
+            <span aria-hidden="true"></span>
+          </button>
+        </div>
+      </li>
+    </ul>
+  </section>
 </section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner">
@@ -674,7 +1023,7 @@ onUnmounted(() => {
     </button>
     <button type="button" :aria-pressed="view === 'favoris'" @click="selectView('favoris')">
       <span class="naila-nav-icon naila-nav-heart" aria-hidden="true">♡</span>
-      <span>Favoris</span>
+      <span>Bibliothèque</span>
     </button>
     <button type="button" :aria-pressed="view === 'lecteur'" @click="selectView('lecteur')">
       <span class="naila-nav-icon naila-nav-player" aria-hidden="true"></span>
@@ -1002,26 +1351,11 @@ onUnmounted(() => {
   border-radius: 1px;
 }
 .step-icon-previous { transform: scaleX(-1); }
-.player-next, .player-empty {
+.player-empty {
   padding: 12px;
   border: 1px solid var(--naila-line);
   border-radius: 14px;
   background: var(--naila-surface);
-}
-.player-next {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 10px;
-  margin-top: 12px;
-  font-size: .88rem;
-}
-.player-next span { color: var(--naila-muted); }
-.player-next p {
-  overflow: hidden;
-  margin: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .player-empty {
   display: grid;
@@ -1244,6 +1578,202 @@ onUnmounted(() => {
 @media (hover: hover) {
   .naila-shell .track-play:hover, .naila-shell .favorite-button:hover {
     border-color: var(--naila-accent);
+  }
+}
+.discovery { margin-block: 24px; }
+.discovery-cards { display: grid; gap: 8px; }
+.naila-shell .discovery-cards button {
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 13px;
+  border-color: #543b68;
+  background: linear-gradient(135deg, #38234e, #241a30);
+  text-align: left;
+}
+.discovery-cards button span { color: var(--naila-muted); font-size: .82rem; }
+.naila-shell .discovery-cards button[aria-pressed="true"] { border-color: var(--naila-accent); }
+@media (min-width: 580px) {
+  .discovery-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.naila-shell .queue-repeat {
+  display: block;
+  width: min(100%, 350px);
+  margin: 8px auto 0;
+  color: var(--naila-muted);
+  background: transparent;
+  font-size: .85rem;
+}
+.naila-shell .queue-repeat[aria-pressed="true"] {
+  border-color: #9474b1;
+  color: var(--naila-accent);
+  background: #36234a;
+}
+.queue-panel {
+  margin-top: 14px;
+  padding-inline: 12px;
+  border: 1px solid var(--naila-line);
+  border-radius: 15px;
+  background: var(--naila-surface);
+}
+.queue-summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+  font-weight: 690;
+}
+.queue-count {
+  margin-left: 8px;
+  color: var(--naila-muted);
+  font-size: .8rem;
+  font-weight: 500;
+}
+.queue-body { padding-bottom: 12px; }
+.queue-body > p { overflow-wrap: anywhere; color: var(--naila-muted); }
+.queue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.naila-shell .queue-primary {
+  color: var(--naila-ink);
+  background: var(--naila-accent);
+}
+.queue-list {
+  margin: 0;
+  padding-inline-start: 24px;
+}
+.queue-list > li {
+  padding: 8px 0 8px 4px;
+  border-bottom: 1px solid var(--naila-line);
+}
+.queue-list > li::marker {
+  color: var(--naila-muted);
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.queue-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.queue-track-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--naila-muted);
+  font-size: .84rem;
+  line-height: 1.35;
+}
+.queue-track-info .track-title {
+  color: var(--naila-text);
+  font-size: .95rem;
+  font-weight: 670;
+}
+.queue-track-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 44px);
+  gap: 5px;
+}
+.naila-shell .queue-track-actions button,
+.naila-shell .track-menu summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #4d3a61;
+  border-radius: 12px;
+  color: var(--naila-accent);
+  background: #21172e;
+}
+.queue-track-actions button:not(.track-play) {
+  font-size: 1.15rem;
+}
+.queue-save {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin-top: 16px;
+}
+.queue-save label { color: var(--naila-muted); font-size: .9rem; }
+.naila-shell .queue-save input,
+.naila-shell .playlist-rename input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #4d3a61;
+  border-radius: 12px;
+  color: var(--naila-text);
+  background: var(--naila-surface-raised);
+  font-size: 16px;
+  line-height: 1.3;
+}
+.track-menu { position: relative; flex: none; }
+.naila-shell .track-menu summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.track-menu summary::-webkit-details-marker { display: none; }
+.track-menu[open] summary { border-color: var(--naila-accent); }
+.track-menu-actions {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: min(13.5rem, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid #624977;
+  border-radius: 13px;
+  background: #1d1429;
+  box-shadow: 0 8px 22px #09060d90;
+}
+.naila-shell .track-menu-actions button { padding-inline: 10px; text-align: left; }
+.playlist-rename { display: grid; gap: 5px; padding: 4px; }
+.playlist-rename label { display: grid; gap: 4px; }
+.library-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  margin-bottom: 15px;
+  border: 1px solid var(--naila-line);
+  border-radius: 14px;
+  background: var(--naila-surface);
+}
+.naila-shell .library-switcher button {
+  min-width: 0;
+  padding-inline: 3px;
+  color: var(--naila-muted);
+  background: transparent;
+  font-size: .86rem;
+}
+.naila-shell .library-switcher button[aria-pressed="true"] {
+  border-color: #694d7d;
+  color: var(--naila-text);
+  background: #36234a;
+}
+.favorites-heading h3 { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.library-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--naila-accent);
+  font-size: 1.35rem;
+}
+.history-date { opacity: .8; }
+@media (min-width: 440px) {
+  .queue-track {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
   }
 }
 </style>
