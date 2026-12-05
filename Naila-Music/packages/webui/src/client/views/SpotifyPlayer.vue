@@ -376,16 +376,6 @@ onMounted(async () => {
   connecting.value = false;
  }
 });
-async function forgetSpotify() {
- try {
-  if (refreshing) await refreshing.catch(() => "");
-  const response = await fetch("/api/spotify/session", { method: "DELETE", signal: AbortSignal.timeout(15000) });
-  if (!response.ok) throw Error();
-  location.reload();
- } catch {
-  status.value = "Impossible d’oublier la connexion Spotify. Réessaie.";
- }
-}
 onUnmounted(() => {
  window.removeEventListener("pageshow", showUnfinishedSignIn);
  disposed = true;
@@ -481,12 +471,6 @@ onUnmounted(() => {
   </div>
 </nav>
 </template>
-<footer v-if="connected" class="account">
-  <details>
-    <summary>Compte</summary>
-    <button type="button" @click="forgetSpotify">Se déconnecter</button>
-  </details>
-</footer>
 </div>
 </main>
 </template>
@@ -739,16 +723,6 @@ onUnmounted(() => {
   border-color: #624777;
   background: #332144;
   color: var(--naila-text);
-}
-.account {
-  margin-top: 22px;
-  color: var(--naila-muted);
-  font-size: .9rem;
-}
-.account summary {
-  min-height: 44px;
-  padding-block: 10px;
-  cursor: pointer;
 }
 @media (min-width: 640px) {
   .naila-shell { padding-inline: 32px; }
