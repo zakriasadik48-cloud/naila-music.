@@ -150,9 +150,9 @@ function submitSearch() {
  selectedArtist.value = null;
  void search(query.value);
 }
-type View = "explorer" | "favoris" | "lecteur";
-const view = ref<View>("explorer");
-const viewScroll = { explorer: 0, favoris: 0 };
+type View = "accueil" | "explorer" | "favoris" | "lecteur";
+const view = ref<View>("accueil");
+const viewScroll = { accueil: 0, explorer: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
 const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack } = useMusicLibrary();
 const pinnedPlaylists = computed(() => playlists.value.filter(playlist => playlist.pinned));
@@ -716,6 +716,26 @@ onUnmounted(() => {
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
 <button class="connect-button" v-if="!connected" :disabled="connecting" @click="authorize">Connecter mon compte musical</button>
 <template v-else>
+<section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
+  <h2 id="home-title">Votre univers musical</h2>
+  <div class="discovery-cards">
+    <button type="button" @click="selectView('explorer')">
+      <strong>Scènes du Maghreb</strong>
+      <span>Explorez les cultures</span>
+    </button>
+    <button type="button" @click="selectView('favoris')">
+      <strong>Ma musique</strong>
+      <span>Retrouvez vos favoris et playlists</span>
+    </button>
+  </div>
+  <section class="discover" aria-labelledby="home-genres">
+    <h2 id="home-genres">Explorer les univers</h2>
+    <div class="genres">
+      <button v-for="category in categoryGroups[0].items" :key="category.label" type="button"
+        @click="selectView('explorer'); browseGenre(category)">{{ category.label }}</button>
+    </div>
+  </section>
+</section>
 <div v-show="view === 'explorer'" class="explore-page">
 <form class="search-form" role="search" @submit.prevent="submitSearch">
   <label class="search-field">
@@ -1037,7 +1057,11 @@ onUnmounted(() => {
     <button class="mini-toggle" type="button" :disabled="!ready || playbackPending" :aria-label="paused ? 'Reprendre la lecture' : 'Mettre en pause'" @click="toggle">{{ paused ? "▶" : "Ⅱ" }}</button>
   </section>
 <nav class="music-nav" aria-label="Navigation principale">
-  <div class="music-nav-inner">
+  <div class="music-nav-inner home-nav">
+    <button type="button" :aria-pressed="view === 'accueil'" @click="selectView('accueil')">
+      <span aria-hidden="true">⌂</span>
+      <span>Accueil</span>
+    </button>
     <button type="button" :aria-pressed="view === 'explorer'" @click="selectView('explorer')">
       <span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span>
       <span>Explorer</span>
@@ -1058,6 +1082,9 @@ onUnmounted(() => {
 </main>
 </template>
 <style scoped>
+.naila-shell .music-nav-inner.home-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, 560px); }
+.naila-shell .music-nav-inner.home-nav button { min-width: 0; padding-inline: 3px; font-size: .75rem; }
+.home-page .genres { padding-inline: 0; }
 .playlist-pinned { color: var(--naila-accent); font-size: .78rem; font-weight: 650; }
 .naila-shell {
   --naila-surface: #161120;
