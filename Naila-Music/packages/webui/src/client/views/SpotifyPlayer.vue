@@ -603,10 +603,12 @@ async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: s
  try {
   if (activate) await player.activateElement();
   await action();
- } catch {
-  status.value = errorMessage;
+ } catch (error) {
+  const message = error instanceof Error ? error.message : "";
+  status.value = message === "Spotify : erreur 401" ? "Session Spotify expirée. Reconnecte-toi." : message === "Spotify : erreur 403" ? "Spotify refuse cette commande de lecture." : message === "Spotify : erreur 404" ? "Lecteur Spotify indisponible. Réessaie après reconnexion." : message === "Spotify : erreur 429" ? "Spotify limite temporairement les commandes. Réessaie plus tard." : errorMessage;
  } finally {
   playbackPending.value = false;
+  syncVisiblePlayer();
  }
 }
 
