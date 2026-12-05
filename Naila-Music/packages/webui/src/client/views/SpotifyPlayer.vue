@@ -460,10 +460,21 @@ async function seekPosition(event: Event) {
   }
  }, "Impossible d’avancer dans ce morceau. Réessaie.", false);
 }
-function showUnfinishedSignIn() {
- if (location.pathname === "/" && !connected.value && sessionStorage.getItem("naila_spotify_state")) {
+async function showUnfinishedSignIn() {
+ if (location.pathname !== "/" || connected.value || connecting.value || document.visibilityState !== "visible") return;
+ connecting.value = true;
+ try {
+  if (await restoreSession()) {
+   await openPlayer();
+   return;
+  }
+  if (sessionStorage.getItem("naila_spotify_state")) {
+   status.value = "Spotify n’a pas terminé la connexion. Réessaie dans le même onglet Safari.";
+  }
+ } catch (error) {
+  status.value = error instanceof Error ? error.message : "Connexion Spotify indisponible.";
+ } finally {
   connecting.value = false;
-  status.value = "Spotify n’a pas terminé la connexion. Réessaie dans le même onglet Safari.";
  }
 }
 async function authorize(readPlaylists = false) {
@@ -936,8 +947,9 @@ onMounted(async () => {
    await restoreSession({ code, verifier });
   } else if (!await restoreSession()) {
    status.value = "Connecte ton compte musical.";
-   showUnfinishedSignIn();
+   if (sessionStorage.getItem("naila_spotify_state")) status.value = "Spotify n’a pas terminé la connexion. Réessaie dans le même onglet Safari.";
    window.addEventListener("pageshow", showUnfinishedSignIn);
+   document.addEventListener("visibilitychange", showUnfinishedSignIn);
    return;
   }
   await openPlayer();
@@ -951,6 +963,7 @@ onMounted(async () => {
 });
 onUnmounted(() => {
  window.removeEventListener("pageshow", showUnfinishedSignIn);
+ document.removeEventListener("visibilitychange", showUnfinishedSignIn);
  document.removeEventListener("visibilitychange", syncVisiblePlayer);
  window.removeEventListener("focus", syncVisiblePlayer);
  window.removeEventListener("pageshow", syncVisiblePlayer);
