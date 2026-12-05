@@ -106,6 +106,40 @@ const categoryGroups: { label: string; items: Category[] }[] = [
 const homeGenreLabels = ["Raï", "Chaâbi marocain", "Chaâbi algérien", "Kabyle", "Gnawa", "Rap maghrébin", "Rap français", "Variété française"];
 const homeGenres = homeGenreLabels.flatMap(label => categoryGroups.flatMap(group => group.items.filter(category => category.label === label)));
 const frenchGenres = homeGenres.filter(category => category.label === "Rap français" || category.label === "Variété française");
+const mixOptions = [...homeGenres, ...categoryGroups.flatMap(group => group.items.filter(category => ["Pop","R&B","Jazz","Afrobeats","Détente","Acoustique"].includes(category.label)))];
+const mixPreferences = ref<string[]>([]);
+const editingMix = ref(false);
+const mixStorageNotice = ref("");
+let mixStorageKey: string | null = null;
+const preferredGenres = computed(() => mixOptions.filter(category => mixPreferences.value.includes(category.label)));
+function loadMixPreferences(account: unknown) {
+ mixStorageKey = typeof account === "string" && account ? "naila.mix.preferences.v1." + account : null;
+ mixPreferences.value = [];
+ editingMix.value = false;
+ mixStorageNotice.value = "";
+ if (!mixStorageKey) return;
+ try {
+  const saved: unknown = JSON.parse(localStorage.getItem(mixStorageKey) ?? "[]");
+  if (Array.isArray(saved)) mixPreferences.value = mixOptions.filter(category => saved.includes(category.label)).map(category => category.label);
+ } catch { mixStorageNotice.value = "Les préférences enregistrées ne sont pas accessibles sur cet appareil."; }
+}
+function toggleMixPreference(label: string) {
+ if (!mixOptions.some(category => category.label === label)) return;
+ mixPreferences.value = mixPreferences.value.includes(label) ? mixPreferences.value.filter(value => value !== label) : [...mixPreferences.value, label];
+ saveMixPreferences();
+}
+function saveMixPreferences() {
+ try {
+  if (!mixStorageKey) throw Error("Compte indisponible");
+  localStorage.setItem(mixStorageKey, JSON.stringify(mixPreferences.value));
+  mixStorageNotice.value = "";
+ } catch { mixStorageNotice.value = "Tes choix sont utilisables pour cette session, mais ne peuvent pas être enregistrés."; }
+}
+function openMixGenre(category: Category) {
+ resultsOrigin.value = "mix";
+ resultsView.value = "mix";
+ browseGenre(category);
+}
 const recentReleases = ref(false);
 function recentDate(track: any): string {
  const date = track?.album?.release_date;
@@ -414,6 +448,7 @@ async function access() {
  connected.value = false;
  loadFavorites(undefined);
  loadLibrary(undefined);
+ loadMixPreferences(undefined);
  stagedQueue.value = [];
  resultQueue.value = [];
  queueNeedsPlayback.value = false;
@@ -768,6 +803,7 @@ async function openPlayer() {
  const profile = await api("me");
  loadFavorites(profile?.id);
  loadLibrary(profile?.id);
+ loadMixPreferences(profile?.id);
  connected.value = true;
  status.value = "Préparation du lecteur…";
  if (sdkWindow.Spotify) return initializePlayer();
@@ -899,7 +935,28 @@ onUnmounted(() => {
   <button type="submit">Rechercher</button>
 </form>
 <h2 v-if="view === 'mix'">Mix Naila</h2>
-<p v-if="view === 'mix'" class="category-intro">Des sélections éditoriales à explorer selon tes envies.</p>
+<p v-if="view === 'mix'" class="category-intro">La musique à ton image, selon les styles que tu choisis.</p>
+<section v-if="view === 'mix'" class="mix-personal" aria-labelledby="mix-personal-title">
+  <header class="mix-personal-header">
+    <div><h2 id="mix-personal-title">Mes univers</h2><p>À retrouver à chaque visite sur cet appareil.</p></div>
+    <button type="button" class="mix-settings" :aria-expanded="editingMix" aria-controls="mix-preferences" @click="editingMix = !editingMix">{{ editingMix ? "Terminer" : "Mes goûts" }}</button>
+  </header>
+  <div v-if="editingMix || !mixPreferences.length" id="mix-preferences" class="mix-preference-panel">
+    <p>Choisis les styles que tu aimes. Tes choix sont enregistrés ici, sans analyser tes écoutes.</p>
+    <div class="mix-preference-grid" role="group" aria-label="Styles préférés">
+      <button v-for="category in mixOptions" :key="category.label" type="button" :aria-pressed="mixPreferences.includes(category.label)" @click="toggleMixPreference(category.label)">
+        <span aria-hidden="true">{{ mixPreferences.includes(category.label) ? "✓" : "+" }}</span>{{ category.label }}
+      </button>
+    </div>
+    <button v-if="mixPreferences.length" type="button" class="mix-finish" @click="editingMix = false">Voir mes univers</button>
+  </div>
+  <p v-if="mixStorageNotice" role="status" class="category-intro">{{ mixStorageNotice }}</p>
+  <div v-if="preferredGenres.length && !editingMix" class="home-genres mix-personal-genres">
+    <button v-for="(category, index) in preferredGenres" :key="category.label" :class="'home-genre-' + (index % 8)" type="button" @click="openMixGenre(category)">
+      <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}</strong>
+    </button>
+  </div>
+</section>
 <section v-if="view === 'mix' && pinnedPlaylists.length" class="discovery" aria-labelledby="pinned-title">
   <h2 id="pinned-title">Tes playlists épinglées</h2>
   <div class="discovery-cards">
@@ -2108,4 +2165,17 @@ onUnmounted(() => {
 .premium-nav button[aria-pressed="true"] .premium-nav-icon { background:#3c294f; }
 .premium-nav-label { display:block; width:100%; text-align:center; font-size:clamp(.61rem,2.55vw,.75rem); line-height:15px; font-weight:650; white-space:nowrap; }
 @media (max-width:340px) { .premium-nav-label { font-size:.58rem; } }
+
+.mix-personal { margin-block:18px 24px; padding:14px; border:1px solid var(--naila-line); border-radius:18px; background:linear-gradient(145deg,#2c203a,#191222); }
+.mix-personal-header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.mix-personal-header h2 { margin:0 0 4px; font-size:1.12rem; }
+.mix-personal-header p,.mix-preference-panel p { margin:0; color:var(--naila-muted); font-size:.8rem; line-height:1.5; }
+.naila-shell .mix-settings { flex:none; border-color:var(--naila-line); color:var(--naila-accent); font-size:.78rem; }
+.mix-preference-panel { margin-top:14px; }
+.mix-preference-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-block:10px; }
+.naila-shell .mix-preference-grid button { display:flex; align-items:center; gap:6px; min-width:0; padding:8px; text-align:left; font-size:.77rem; overflow-wrap:anywhere; border:1px solid var(--naila-line); }
+.naila-shell .mix-preference-grid button[aria-pressed="true"] { border-color:var(--naila-accent); background:#49345e; color:var(--naila-text); }
+.naila-shell .mix-preference-grid button span { color:var(--naila-accent); flex:none; }
+.naila-shell .mix-finish { width:100%; background:var(--naila-accent); color:var(--naila-ink); }
+.mix-personal-genres { margin-top:12px; }
 </style>
