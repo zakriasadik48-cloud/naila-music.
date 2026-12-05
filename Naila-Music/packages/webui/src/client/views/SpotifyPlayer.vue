@@ -127,6 +127,7 @@ function recentYearFilter() {
 }
 async function browseRecent(category: Category) {
  rememberResultsOrigin();
+ resultsView.value = "explorer";
  selectView("explorer");
  selectedDiscovery.value = "";
  selectedCategory.value = category;
@@ -206,20 +207,24 @@ function browseGenre(category: Category) {
 }
 function submitSearch() {
  if (!query.value.trim()) return;
- resultsOrigin.value = "explorer";
+ resultsOrigin.value = "recherche";
+ resultsView.value = "recherche";
  selectedDiscovery.value = "";
  selectedCategory.value = null;
  selectedArtist.value = null;
  void search(query.value);
 }
-type View = "accueil" | "explorer" | "univers" | "favoris" | "lecteur";
+type View = "accueil" | "explorer" | "univers" | "mix" | "recherche" | "favoris" | "lecteur";
+type MainView = Exclude<View, "lecteur">;
 const view = ref<View>("accueil");
-const resultsOrigin = ref<"accueil" | "univers" | "explorer">("explorer");
+const resultsOrigin = ref<"accueil" | "univers" | "explorer" | "mix" | "recherche">("explorer");
+const resultsView = ref<"explorer" | "mix" | "recherche">("explorer");
+const lastMainView = ref<MainView>("accueil");
 function rememberResultsOrigin() {
- if (view.value === "accueil" || view.value === "univers") resultsOrigin.value = view.value;
+ if (view.value === "accueil" || view.value === "univers" || view.value === "mix" || view.value === "recherche") resultsOrigin.value = view.value;
  else resultsOrigin.value = "explorer";
 }
-function returnFromResults() {
+function clearResults() {
  searchVersion++;
  searching.value = false;
  searchError.value = "";
@@ -231,11 +236,14 @@ function returnFromResults() {
  selectedArtist.value = null;
  recentReleases.value = false;
  query.value = "";
+}
+function returnFromResults() {
+ clearResults();
  const origin = resultsOrigin.value;
  if (origin === "explorer") openCategories();
  else selectView(origin);
 }
-const viewScroll = { accueil: 0, explorer: 0, univers: 0, favoris: 0 };
+const viewScroll: Record<MainView, number> = { accueil: 0, explorer: 0, univers: 0, mix: 0, recherche: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
 const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack } = useMusicLibrary();
 const pinnedPlaylists = computed(() => playlists.value.filter(playlist => playlist.pinned));
@@ -243,8 +251,14 @@ const librarySection = ref<"favoris" | "playlists" | "historique">("favoris");
 function selectView(nextView: View) {
  if (view.value === nextView) return;
  if (view.value !== "lecteur") viewScroll[view.value] = window.scrollY;
+ if (nextView !== "lecteur") lastMainView.value = nextView;
  view.value = nextView;
  void nextTick(() => window.scrollTo({ top: nextView === "lecteur" ? 0 : viewScroll[nextView] }));
+}
+function openMainTab(tab: "accueil" | "univers" | "mix" | "recherche" | "favoris") {
+ if (tab === "univers") { openCategories(); return; }
+ if ((tab === "mix" || tab === "recherche") && resultsView.value !== tab) clearResults();
+ selectView(tab);
 }
 function openCategories(group: string | null = null) {
  openCategoryGroup.value = group;
@@ -254,6 +268,7 @@ function openCategories(group: string | null = null) {
 }
 function chooseCategory(category: Category) {
  rememberResultsOrigin();
+ resultsView.value = "explorer";
  selectView("explorer");
  browseGenre(category);
 }
@@ -500,6 +515,8 @@ async function search(term: string, label = term, offset = 0, type: "track" | "p
  }
 }
 async function openDiscovery(selection: typeof discoverySelections[number]) {
+ resultsOrigin.value = "mix";
+ resultsView.value = "mix";
  const version = ++searchVersion;
  selectedDiscovery.value = selection.name;
  recentReleases.value = false;
@@ -808,6 +825,7 @@ onUnmounted(() => {
 <header class="brand">
   <img src="/naila-icon.svg" width="48" height="48" alt="">
   <h1>Naila Music</h1>
+  <button v-if="connected" class="header-player" type="button" @click="view === 'lecteur' ? selectView(lastMainView) : selectView('lecteur')" :aria-label="view === 'lecteur' ? 'Retour à la page précédente' : 'Ouvrir le lecteur'">{{ view === "lecteur" ? "← Retour" : "♫ Lecteur" }}</button>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
@@ -822,9 +840,9 @@ onUnmounted(() => {
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg>
       <strong>Scènes du Maghreb</strong><span>Explorez les cultures</span>
     </button>
-    <button class="home-feature home-feature-selection" type="button" @click="rememberResultsOrigin(); selectView('explorer'); openDiscovery(discoverySelections[0])">
+    <button class="home-feature home-feature-selection" type="button" @click="openMainTab('mix')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4"/></svg>
-      <strong>Sélections Naila</strong><span>Les classiques du raï</span>
+      <strong>Mix Naila</strong><span>Découvrez nos sélections</span>
     </button>
   </div>
   <section class="home-section" aria-labelledby="home-genres">
@@ -871,15 +889,18 @@ onUnmounted(() => {
     </section>
   </div>
 </section>
-<div v-show="view === 'explorer'" class="explore-page">
-<form class="search-form" role="search" @submit.prevent="submitSearch">
+<div v-show="view === 'explorer' || view === 'mix' || view === 'recherche'" class="explore-page">
+<h2 v-if="view === 'recherche'">Recherche</h2>
+<form v-show="view === 'recherche'" class="search-form" role="search" @submit.prevent="submitSearch">
   <label class="search-field">
     <span class="search-icon" aria-hidden="true"></span>
     <input v-model="query" type="search" enterkeyhint="search" placeholder="Titre ou artiste" aria-label="Rechercher un titre ou un artiste">
   </label>
   <button type="submit">Rechercher</button>
 </form>
-<section v-if="pinnedPlaylists.length" class="discovery" aria-labelledby="pinned-title">
+<h2 v-if="view === 'mix'">Mix Naila</h2>
+<p v-if="view === 'mix'" class="category-intro">Des sélections éditoriales à explorer selon tes envies.</p>
+<section v-if="view === 'mix' && pinnedPlaylists.length" class="discovery" aria-labelledby="pinned-title">
   <h2 id="pinned-title">Tes playlists épinglées</h2>
   <div class="discovery-cards">
     <button v-for="playlist in pinnedPlaylists" :key="playlist.id" type="button"
@@ -889,7 +910,7 @@ onUnmounted(() => {
     </button>
   </div>
 </section>
-<section class="discovery" aria-labelledby="discovery-title">
+<section v-show="view === 'mix'" class="discovery" aria-labelledby="discovery-title">
   <h2 id="discovery-title">Sélections Naila</h2>
   <div class="discovery-cards">
     <button v-for="selection in discoverySelections" :key="selection.name" type="button"
@@ -899,11 +920,11 @@ onUnmounted(() => {
     </button>
   </div>
 </section>
-<section class="discover" aria-label="Tous les univers">
+<section v-show="view === 'explorer' && !searchLabel" class="discover" aria-label="Tous les univers">
   <button class="explore-universe-link" type="button" @click="openCategories()">Voir tous les univers <span aria-hidden="true">→</span></button>
 </section>
-<section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
-  <button class="results-back" type="button" @click="returnFromResults">← Retour aux catégories</button>
+<section v-if="searchLabel" v-show="view === resultsView" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
+  <button class="results-back" type="button" @click="returnFromResults">{{ resultsOrigin === "mix" ? "← Retour aux sélections" : resultsOrigin === "recherche" ? "← Nouvelle recherche" : "← Retour aux catégories" }}</button>
   <h2 id="result-title">{{ searchLabel }}</h2>
   <p v-if="recentReleases" class="category-intro">Sorties datées des 90 derniers jours, parmi les artistes proposés. Choisis un artiste pour élargir la recherche. Liste non exhaustive.</p>
   <p v-if="selectedCategory?.artists" class="category-intro">Artistes de la sélection Naila — choisis un artiste pour afficher ses titres.</p>
@@ -1023,7 +1044,7 @@ onUnmounted(() => {
   <div v-else class="player-empty">
     <img src="/naila-icon.svg" width="52" height="52" alt="">
     <p>Choisis un morceau dans Explorer.</p>
-    <button type="button" @click="selectView('explorer')">Explorer</button>
+    <button type="button" @click="openCategories()">Explorer</button>
   </div>
   <details class="queue-panel" :open="!current && queueTracks.length > 0">
     <summary class="queue-summary">
@@ -1073,7 +1094,7 @@ onUnmounted(() => {
   </details>
 </section>
 <section v-show="view === 'favoris'" class="favorites-page" aria-labelledby="library-title">
-  <h2 id="library-title">Bibliothèque</h2>
+  <h2 id="library-title">Ma musique</h2>
   <div class="library-switcher" role="group" aria-label="Collections">
     <button type="button" :aria-pressed="librarySection === 'favoris'" @click="librarySection = 'favoris'">Favoris</button>
     <button type="button" :aria-pressed="librarySection === 'playlists'" @click="librarySection = 'playlists'">Playlists</button>
@@ -1093,7 +1114,7 @@ onUnmounted(() => {
   <div v-if="!favorites.length" class="favorites-empty">
     <span aria-hidden="true">♡</span>
     <p>Aucun morceau favori.</p>
-    <button type="button" @click="selectView('explorer')">Explorer les morceaux</button>
+    <button type="button" @click="openCategories()">Explorer les morceaux</button>
   </div>
   <ul v-else class="favorites-list">
     <li v-for="favorite in favorites" :key="favorite.id" class="track">
@@ -1163,7 +1184,7 @@ onUnmounted(() => {
   <section v-else class="library-panel" aria-label="Historique Naila">
     <div v-if="!history.length" class="favorites-empty">
       <p>Aucun morceau écouté dans Naila Music.</p>
-      <button type="button" @click="selectView('explorer')">Explorer les morceaux</button>
+      <button type="button" @click="openCategories()">Explorer les morceaux</button>
     </div>
     <ul v-else class="favorites-list" aria-label="Historique Naila" role="list">
       <li v-for="(item, index) in history" :key="item.track.id + ':' + item.playedAt + ':' + index" class="track">
@@ -1194,22 +1215,11 @@ onUnmounted(() => {
   </section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner home-nav">
-    <button type="button" :aria-pressed="view === 'accueil'" @click="selectView('accueil')">
-      <span aria-hidden="true">⌂</span>
-      <span>Accueil</span>
-    </button>
-    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="selectView('explorer')">
-      <span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span>
-      <span>Explorer</span>
-    </button>
-    <button type="button" :aria-pressed="view === 'favoris'" @click="selectView('favoris')">
-      <span class="naila-nav-icon naila-nav-heart" aria-hidden="true">♡</span>
-      <span>Bibliothèque</span>
-    </button>
-    <button type="button" :aria-pressed="view === 'lecteur'" @click="selectView('lecteur')">
-      <span class="naila-nav-icon naila-nav-player" aria-hidden="true"></span>
-      <span>Lecteur</span>
-    </button>
+    <button type="button" :aria-pressed="view === 'accueil'" @click="openMainTab('accueil')"><span aria-hidden="true">⌂</span><span>Accueil</span></button>
+    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="openMainTab('univers')"><span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span><span>Explorer</span></button>
+    <button type="button" :aria-pressed="view === 'mix'" @click="openMainTab('mix')"><span aria-hidden="true">♫</span><span>Mix Naila</span></button>
+    <button type="button" :aria-pressed="view === 'recherche'" @click="openMainTab('recherche')"><span class="nav-search" aria-hidden="true"></span><span>Recherche</span></button>
+    <button type="button" :aria-pressed="view === 'favoris'" @click="openMainTab('favoris')"><span class="naila-nav-icon naila-nav-heart" aria-hidden="true">♡</span><span>Ma musique</span></button>
   </div>
 </nav>
 </div>
@@ -1218,8 +1228,8 @@ onUnmounted(() => {
 </main>
 </template>
 <style scoped>
-.naila-shell .music-nav-inner.home-nav { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; width: min(100%, 560px); }
-.naila-shell .music-nav-inner.home-nav button { min-width: 0; padding-inline: 3px; font-size: .75rem; }
+.naila-shell .music-nav-inner.home-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; width: min(100%, 620px); }
+.naila-shell .music-nav-inner.home-nav button { min-width: 0; padding-inline: 1px; font-size: clamp(.61rem, 2.45vw, .75rem); }
 .home-page .genres { padding-inline: 0; }
 .playlist-pinned { color: var(--naila-accent); font-size: .78rem; font-weight: 650; }
 .naila-shell {
@@ -2062,4 +2072,9 @@ onUnmounted(() => {
 .release-date { font-size:.76rem; color:var(--naila-muted); }
 
 .naila-shell .results-back { display:inline-flex; align-items:center; min-height:44px; margin:0 0 10px; padding:6px 12px; color:var(--naila-accent); border-color:var(--naila-line); background:var(--naila-surface); font-size:.86rem; }
+
+.naila-shell .header-player { margin-left:auto; flex:none; padding:6px 9px; font-size:.75rem; color:var(--naila-accent); border-color:var(--naila-line); }
+.brand h1 { min-width:0; overflow-wrap:anywhere; }
+.nav-search { position:relative; display:block; width:16px; height:16px; border:2px solid currentColor; border-radius:50%; margin:3px 4px 4px 0; box-sizing:border-box; }
+.nav-search::after { content:""; position:absolute; width:8px; height:2px; background:currentColor; right:-6px; bottom:-3px; transform:rotate(45deg); }
 </style>
