@@ -144,12 +144,30 @@ function selectView(nextView: "explorer" | "lecteur") {
 const paused = ref(true);
 const cover = ref("");
 const playbackPending = ref(false);
-const resultQueue = ref<string[]>([]);
+type QueuedTrack = { uri: string; name?: string; is_playable?: boolean };
+const resultQueue = ref<QueuedTrack[]>([]);
 const nativeSkips = ref({ previous: false, next: false });
+const nativeNextName = ref("");
+const duration = ref(0);
+const position = ref(0);
+const seekingRestricted = ref(false);
+const scrub = ref<{ trackUri: string; position: number } | null>(null);
+let positionAnchor = { position: 0, sampledAt: 0 };
+let playerStateRevision = 0;
+let progressTimer: number | undefined;
+const canSeek = computed(() => ready.value && Boolean(current.value?.uri) && duration.value > 0 && !seekingRestricted.value);
+const displayPosition = computed(() => {
+ const draft = scrub.value;
+ return draft && draft.trackUri === current.value?.uri ? draft.position : position.value;
+});
 const resultIndex = computed(() => {
  const track = current.value;
  if (!track) return -1;
- return resultQueue.value.findIndex(uri => uri === track.uri || uri === track.linked_from?.uri);
+ return resultQueue.value.findIndex(item => item.uri === track.uri || item.uri === track.linked_from?.uri);
+});
+const nextTrackName = computed(() => {
+ const index = resultIndex.value;
+ return (index >= 0 ? resultQueue.value[index + 1]?.name : null) || nativeNextName.value;
 });
 const canGoPrevious = computed(() => resultIndex.value >= 0
  ? resultIndex.value > 0
@@ -159,6 +177,61 @@ const canGoNext = computed(() => nativeSkips.value.next
 let token = "", expires = 0, player: any, device = "", disposed = false;
 let refreshing: Promise<string> | null = null;
 const sdkWindow = window as any;
+
+function formatTime(milliseconds: number) {
+ const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+ return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function clampPosition(milliseconds: number) {
+ return Math.min(duration.value, Math.max(0, Math.round(milliseconds)));
+}
+
+function anchorPosition(milliseconds: number) {
+ position.value = clampPosition(milliseconds);
+ positionAnchor = { position: position.value, sampledAt: performance.now() };
+}
+
+function tickPosition() {
+ if (!ready.value || paused.value || !current.value) return;
+ const elapsed = Math.max(0, performance.now() - positionAnchor.sampledAt);
+ position.value = clampPosition(positionAnchor.position + elapsed);
+}
+
+function beginPositionPreview() {
+ if (!canSeek.value || playbackPending.value) return;
+ scrub.value = { trackUri: current.value.uri, position: position.value };
+}
+
+function previewPosition(event: Event) {
+ if (!scrub.value) beginPositionPreview();
+ const draft = scrub.value;
+ const value = (event.target as HTMLInputElement).valueAsNumber;
+ if (draft && draft.trackUri === current.value?.uri && Number.isFinite(value)) {
+  draft.position = clampPosition(value);
+ }
+}
+
+function cancelPositionPreview() {
+ scrub.value = null;
+}
+
+async function seekPosition(event: Event) {
+ const draft = scrub.value;
+ const trackUri = current.value?.uri;
+ const target = (event.target as HTMLInputElement).valueAsNumber;
+ cancelPositionPreview();
+ if (!draft || draft.trackUri !== trackUri || !canSeek.value || !Number.isFinite(target)) return;
+ const playerInstance = player;
+ const revision = playerStateRevision;
+ const milliseconds = clampPosition(target);
+ await runPlaybackAction(async () => {
+  await playerInstance.seek(milliseconds);
+  if (player === playerInstance && current.value?.uri === trackUri && playerStateRevision === revision) {
+   anchorPosition(milliseconds);
+  }
+ }, "Impossible d’avancer dans ce morceau. Réessaie.", false);
+}
 function showUnfinishedSignIn() {
  if (location.pathname === "/" && !connected.value && sessionStorage.getItem("naila_spotify_state")) {
   connecting.value = false;
@@ -214,21 +287,41 @@ async function api(path:string, options:RequestInit={}) {
  if(!response.ok) throw Error("Spotify : erreur "+response.status);
  return response.status===204?null:response.json();
 }
+function applyPlayerState(state: any) {
+ playerStateRevision++;
+ const trackWindow = state?.track_window;
+ current.value = trackWindow?.current_track ?? null;
+ cover.value = current.value?.album?.images?.[0]?.url ?? "";
+ paused.value = state?.paused ?? true;
+ duration.value = current.value && Number.isFinite(state?.duration) ? Math.max(0, state.duration) : 0;
+ seekingRestricted.value = Boolean(state?.disallows?.seeking);
+ anchorPosition(current.value && Number.isFinite(state?.position) ? state.position : 0);
+ nativeNextName.value = trackWindow?.next_tracks?.[0]?.name ?? "";
+ nativeSkips.value = {
+  previous: Boolean(trackWindow?.previous_tracks?.length && !state?.disallows?.skipping_prev),
+  next: Boolean(trackWindow?.next_tracks?.length && !state?.disallows?.skipping_next),
+ };
+}
+
+function syncVisiblePlayer() {
+ if (document.visibilityState !== "visible" || !ready.value || !player || playbackPending.value) return;
+ const playerInstance = player;
+ const revision = playerStateRevision;
+ void playerInstance.getCurrentState().then((state: any) => {
+  if (player === playerInstance && playerStateRevision === revision && !playbackPending.value) {
+   applyPlayerState(state);
+  }
+ }).catch(() => {});
+}
+
 function initializePlayer() {
  if(disposed || player) return;
  player=new sdkWindow.Spotify.Player({name:"Naila Music",getOAuthToken:(cb:(t:string)=>void)=>{access().then(cb).catch(()=>{status.value="Session expirée.";});},volume:0.8});
  player.addListener("ready",({device_id}:any)=>{device=device_id;ready.value=true;status.value="Lecteur prêt.";});
- player.addListener("not_ready",()=>{ready.value=false;device="";});
- player.addListener("player_state_changed", (state:any) => {
-  const window = state?.track_window;
-  current.value = window?.current_track ?? null;
-  cover.value = current.value?.album?.images?.[0]?.url ?? "";
-  paused.value = state?.paused ?? true;
-  nativeSkips.value = {
-   previous: Boolean(window?.previous_tracks?.length && !state?.disallows?.skipping_prev),
-   next: Boolean(window?.next_tracks?.length && !state?.disallows?.skipping_next),
-  };
- });
+ player.addListener("not_ready",()=>{ready.value=false;device="";cancelPositionPreview();});
+ player.addListener("player_state_changed", applyPlayerState);
+ progressTimer ??= window.setInterval(tickPosition, 250);
+ document.addEventListener("visibilitychange", syncVisiblePlayer);
  player.addListener("autoplay_failed", () => {
   status.value = "Appuie sur Reprendre dans le lecteur pour lancer la lecture.";
  });
@@ -281,12 +374,12 @@ async function startPlayback(selection: { uris: string[] } | { context_uri: stri
  });
 }
 
-async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: string) {
+async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: string, activate = true) {
  if (!ready.value || !player || playbackPending.value) return;
  playbackPending.value = true;
  status.value = "Lecteur prêt.";
  try {
-  await player.activateElement();
+  if (activate) await player.activateElement();
   await action();
  } catch {
   status.value = errorMessage;
@@ -295,19 +388,19 @@ async function runPlaybackAction(action: () => Promise<unknown>, errorMessage: s
  }
 }
 
-async function play(item: { uri: string }, playlist = false) {
- const queue = playlist ? [] : Array.from(new Set<string>(
+async function play(item: QueuedTrack, playlist = false) {
+ const queue = playlist ? [] : Array.from(new Map<string, QueuedTrack>(
   tracks.value
-   .filter(track => track?.uri?.startsWith("spotify:track:") && track.is_playable !== false)
-   .map(track => track.uri),
- ));
- const index = queue.indexOf(item.uri);
+   .filter((track: QueuedTrack) => track?.uri?.startsWith("spotify:track:") && track.is_playable !== false)
+   .map((track: QueuedTrack) => [track.uri, { uri: track.uri, name: track.name }]),
+ ).values());
+ const index = queue.findIndex(track => track.uri === item.uri);
  await runPlaybackAction(async () => {
   const selection = playlist
    ? { context_uri: item.uri }
-   : { uris: index < 0 ? [item.uri] : queue.slice(index, index + playbackBatchSize) };
+   : { uris: index < 0 ? [item.uri] : queue.slice(index, index + playbackBatchSize).map(track => track.uri) };
   await startPlayback(selection);
-  resultQueue.value = index < 0 && !playlist ? [item.uri] : queue;
+  resultQueue.value = index < 0 && !playlist ? [{ uri: item.uri, name: item.name }] : queue;
   selectView("lecteur");
  }, "Impossible de lancer la lecture. Réessaie.");
 }
@@ -321,7 +414,7 @@ async function changeTrack(direction: "previous" | "next") {
   if (index >= 0) {
    const target = index + (previous ? -1 : 1);
    if (queue[target]) {
-    await startPlayback({ uris: queue.slice(target, target + playbackBatchSize) });
+    await startPlayback({ uris: queue.slice(target, target + playbackBatchSize).map(track => track.uri) });
     return;
    }
   }
@@ -378,6 +471,8 @@ onMounted(async () => {
 });
 onUnmounted(() => {
  window.removeEventListener("pageshow", showUnfinishedSignIn);
+ document.removeEventListener("visibilitychange", syncVisiblePlayer);
+ if (progressTimer !== undefined) window.clearInterval(progressTimer);
  disposed = true;
  player?.disconnect();
  token = "";
@@ -431,38 +526,72 @@ onUnmounted(() => {
   </button>
 </section>
 </div>
-<section v-show="view === 'lecteur'" class="now-playing">
-  <h2>Lecteur</h2>
+<section v-show="view === 'lecteur'" class="now-playing" aria-labelledby="player-title">
+  <h2 id="player-title">Lecteur</h2>
   <template v-if="current">
     <div class="record-sleeve">
       <img v-if="cover" class="album-artwork" :src="cover" alt="">
-      <img v-else class="cover-fallback" src="/naila-icon.svg" width="96" height="96" alt="">
+      <img v-else src="/naila-icon.svg" width="80" height="80" alt="">
     </div>
-    <div class="record-info">
-      <div>
-        <h3>{{ current.name }}</h3>
-        <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+
+    <header class="record-info">
+      <h3>{{ current.name }}</h3>
+      <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+    </header>
+
+    <div class="player-controls">
+      <div class="player-progress">
+        <input
+          class="progress-input"
+          type="range"
+          min="0"
+          step="1000"
+          aria-label="Progression du morceau"
+          :aria-valuetext="formatTime(displayPosition) + ' sur ' + formatTime(duration)"
+          :value="displayPosition"
+          :max="duration"
+          :disabled="!canSeek || playbackPending"
+          :style="{ '--seek-fill': duration > 0 ? (Math.min(1, Math.max(0, displayPosition / duration)) * 100) + '%' : '0%' }"
+          @pointerdown="beginPositionPreview"
+          @pointercancel="cancelPositionPreview"
+          @input="previewPosition"
+          @change="seekPosition"
+          @blur="cancelPositionPreview"
+        >
+        <div class="progress-times" aria-hidden="true">
+          <span>{{ formatTime(displayPosition) }}</span>
+          <span>−{{ formatTime(duration - displayPosition) }}</span>
+        </div>
+      </div>
+
+      <div class="transport" role="group" aria-label="Commandes de lecture" :aria-busy="playbackPending">
+        <button class="transport-step" type="button" aria-label="Morceau précédent"
+          :disabled="!ready || playbackPending || !canGoPrevious" @click="changeTrack('previous')">
+          <span class="step-icon step-icon-previous" aria-hidden="true"></span>
+          <span>Précédent</span>
+        </button>
+        <button class="play-control" type="button" :aria-label="paused ? 'Reprendre' : 'Mettre en pause'"
+          :disabled="!ready || playbackPending" @click="toggle">
+          <span class="play-symbol" :class="{ 'play-symbol-paused': paused }" aria-hidden="true"></span>
+        </button>
+        <button class="transport-step" type="button" aria-label="Morceau suivant"
+          :disabled="!ready || playbackPending || !canGoNext" @click="changeTrack('next')">
+          <span class="step-icon" aria-hidden="true"></span>
+          <span>Suivant</span>
+        </button>
       </div>
     </div>
-    <div class="transport" role="group" aria-label="Commandes de lecture" :aria-busy="playbackPending">
-      <button class="transport-step" type="button" aria-label="Morceau précédent"
-        :disabled="!ready || playbackPending || !canGoPrevious" @click="changeTrack('previous')">
-        <span aria-hidden="true">⏮</span>
-        <span>Précédent</span>
-      </button>
-      <button class="play-control" type="button" :aria-label="paused ? 'Reprendre' : 'Mettre en pause'"
-        :disabled="!ready || playbackPending" @click="toggle">
-        <span aria-hidden="true">{{ paused ? "▶" : "Ⅱ" }}</span>
-        <span>{{ paused ? "Lecture" : "Pause" }}</span>
-      </button>
-      <button class="transport-step" type="button" aria-label="Morceau suivant"
-        :disabled="!ready || playbackPending || !canGoNext" @click="changeTrack('next')">
-        <span aria-hidden="true">⏭</span>
-        <span>Suivant</span>
-      </button>
+
+    <div v-if="nextTrackName" class="player-next">
+      <span>À suivre</span>
+      <p>{{ nextTrackName }}</p>
     </div>
   </template>
-  <p v-else>Choisis un morceau dans Explorer.</p>
+  <div v-else class="player-empty">
+    <img src="/naila-icon.svg" width="52" height="52" alt="">
+    <p>Choisis un morceau dans Explorer.</p>
+    <button type="button" @click="selectView('explorer')">Explorer</button>
+  </div>
 </section>
 <nav class="music-nav" aria-label="Navigation principale">
   <div class="music-nav-inner">
@@ -530,8 +659,7 @@ onUnmounted(() => {
   cursor: default;
 }
 .naila-shell .connect-button,
-.naila-shell .search-form button,
-.naila-shell .play-control {
+.naila-shell .search-form button {
   color: var(--naila-ink);
   background: var(--naila-accent);
 }
@@ -649,54 +777,177 @@ onUnmounted(() => {
 }
 .naila-shell .more-results { margin-top: 12px; }
 .now-playing {
-  max-width: 474px;
+  max-width: 470px;
   margin-inline: auto;
 }
 .record-sleeve {
   display: grid;
   place-items: center;
-  width: min(100%, 420px);
-  width: min(100%, 420px, 51svh);
+  width: min(100%, 410px);
+  width: min(100%, 410px, 45svh);
   aspect-ratio: 1;
   margin-inline: auto;
   overflow: hidden;
-  border: 1px solid #4e3b62;
-  border-radius: 18px;
-  background: #191221;
+  border: 1px solid #6b517e;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 20% 5%, #513163, #22182e 70%);
   box-shadow: 0 16px 38px #09060d80;
 }
 .album-artwork { display: block; width: 100%; height: 100%; object-fit: contain; }
 .record-info {
-  margin: 15px 0;
+  margin: 15px 0 7px;
   overflow-wrap: anywhere;
 }
 .record-info h3 {
-  font-size: clamp(1.35rem, 5vw, 1.95rem);
+  font-size: clamp(1.4rem, 5.2vw, 2rem);
   line-height: 1.18;
-  font-weight: 720;
+  font-weight: 750;
+  letter-spacing: -.025em;
 }
 .record-info p { margin-top: 4px; color: var(--naila-muted); }
-.naila-shell .play-control {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 0;
-  min-height: 50px;
+.player-controls {
+  padding: 6px 12px 12px;
+  border: 1px solid var(--naila-line);
+  border-radius: 20px;
+  background: linear-gradient(150deg, #2e203a, #1d1528);
+}
+.naila-shell .progress-input {
+  display: block;
   width: 100%;
-  padding-inline: 7px;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--naila-accent);
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.progress-input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--naila-accent) var(--seek-fill), #503d61 var(--seek-fill));
+}
+.progress-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border: 2px solid #302044;
+  border-radius: 50%;
+  background: var(--naila-accent);
+}
+.progress-input::-moz-range-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--naila-accent) var(--seek-fill), #503d61 var(--seek-fill));
+}
+.progress-input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #302044;
+  border-radius: 50%;
+  background: var(--naila-accent);
+}
+.progress-input:disabled { opacity: .5; cursor: default; }
+.progress-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -9px;
+  color: var(--naila-muted);
+  font-size: .79rem;
+  font-variant-numeric: tabular-nums;
 }
 .transport {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: stretch;
-  gap: 7px;
+  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 350px);
+  margin: 10px auto 0;
 }
 .naila-shell .transport-step {
-  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
   min-height: 50px;
-  padding-inline: 5px;
-  border-color: var(--naila-line);
+  padding: 6px 4px;
+  color: var(--naila-text);
+  background: transparent;
+  font-size: .79rem;
+}
+.naila-shell .play-control {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid #ead8fe;
+  border-radius: 50%;
+  color: var(--naila-ink);
+  background: linear-gradient(150deg, #f1e0ff, #ceacf6);
+  box-shadow: 0 6px 16px #10091c70;
+}
+.play-symbol, .step-icon {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.play-symbol {
+  width: 22px;
+  height: 23px;
+  background: linear-gradient(to right, transparent 13%, currentColor 13% 39%, transparent 39% 61%, currentColor 61% 87%, transparent 87%);
+}
+.play-symbol-paused {
+  transform: translateX(2px);
+  background: currentColor;
+  clip-path: polygon(8% 0, 100% 50%, 8% 100%);
+}
+.step-icon::before, .step-icon::after {
+  position: absolute;
+  content: "";
+  background: currentColor;
+}
+.step-icon::before {
+  inset: 0 5px 0 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.step-icon::after {
+  inset: 0 0 0 auto;
+  width: 2px;
+  border-radius: 1px;
+}
+.step-icon-previous { transform: scaleX(-1); }
+.player-next, .player-empty {
+  padding: 12px;
+  border: 1px solid var(--naila-line);
+  border-radius: 14px;
+  background: var(--naila-surface);
+}
+.player-next {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: .88rem;
+}
+.player-next span { color: var(--naila-muted); }
+.player-next p {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 18px;
+}
+@media (min-width: 640px) {
+  .player-controls { padding-inline: 18px; }
 }
 .music-nav {
   position: fixed;
