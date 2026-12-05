@@ -119,7 +119,7 @@ const selectedDiscovery = ref("");
 const selectedCategory = ref<Category | null>(null);
 const searchLabel = ref("");
 const resultsSection = ref<HTMLElement | null>(null);
-const categoriesSection = ref<HTMLElement | null>(null);
+const openCategoryGroup = ref<string | null>(null);
 const searchError = ref("");
 const searching = ref(false);
 const nextOffset = ref<number | null>(null);
@@ -153,9 +153,9 @@ function submitSearch() {
  selectedArtist.value = null;
  void search(query.value);
 }
-type View = "accueil" | "explorer" | "favoris" | "lecteur";
+type View = "accueil" | "explorer" | "univers" | "favoris" | "lecteur";
 const view = ref<View>("accueil");
-const viewScroll = { accueil: 0, explorer: 0, favoris: 0 };
+const viewScroll = { accueil: 0, explorer: 0, univers: 0, favoris: 0 };
 const { favorites, favoriteStatus, loadFavorites, isFavorite, toggleFavorite } = useFavoriteTracks();
 const { playlists, history, libraryStatus, loadLibrary, savePlaylist, renamePlaylist, togglePlaylistPin, deletePlaylist, recordTrack } = useMusicLibrary();
 const pinnedPlaylists = computed(() => playlists.value.filter(playlist => playlist.pinned));
@@ -166,9 +166,15 @@ function selectView(nextView: View) {
  view.value = nextView;
  void nextTick(() => window.scrollTo({ top: nextView === "lecteur" ? 0 : viewScroll[nextView] }));
 }
-function openCategories() {
+function openCategories(group: string | null = null) {
+ openCategoryGroup.value = group;
+ viewScroll.univers = 0;
+ selectView("univers");
+ void nextTick(() => window.scrollTo({ top: 0 }));
+}
+function chooseCategory(category: Category) {
  selectView("explorer");
- void nextTick(() => categoriesSection.value?.scrollIntoView({ block: "start" }));
+ browseGenre(category);
 }
 const paused = ref(true);
 const cover = ref("");
@@ -726,7 +732,7 @@ onUnmounted(() => {
 <section v-show="view === 'accueil'" class="home-page" aria-labelledby="home-title">
   <h2 id="home-title">Votre univers musical</h2>
   <div class="home-hero">
-    <button class="home-feature home-feature-culture" type="button" @click="openCategories">
+    <button class="home-feature home-feature-culture" type="button" @click="openCategories(categoryGroups[0].label)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/></svg>
       <strong>Scènes du Maghreb</strong><span>Explorez les cultures</span>
     </button>
@@ -736,7 +742,7 @@ onUnmounted(() => {
     </button>
   </div>
   <section class="home-section" aria-labelledby="home-genres">
-    <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="openCategories">Tout voir</button></header>
+    <header class="home-section-heading"><h2 id="home-genres">Explorer les univers</h2><button type="button" @click="openCategories()">Tout voir</button></header>
     <div class="home-genres">
       <button v-for="(category, index) in homeGenres" :key="category.label" type="button" :class="'home-genre-' + index" @click="selectView('explorer'); browseGenre(category)">
         <span class="home-note" aria-hidden="true">♫</span><strong>{{ category.label }}</strong>
@@ -751,6 +757,25 @@ onUnmounted(() => {
       <button type="button" @click="librarySection = 'historique'; selectView('favoris')"><span aria-hidden="true">◷</span> Historique</button>
     </div>
   </section>
+</section>
+<section v-show="view === 'univers'" class="category-browser universe-page" aria-labelledby="category-title">
+  <button class="universe-back" type="button" @click="selectView('accueil')">← Accueil</button>
+  <h2 id="category-title">Tous les univers</h2>
+  <p class="category-intro">Explore la musique par famille. Ouvre une catégorie pour voir ses genres.</p>
+  <div class="universe-groups">
+    <section v-for="(group, index) in categoryGroups" :key="group.label" class="universe-group">
+      <button type="button" class="universe-group-toggle" :class="'universe-group-' + index" :aria-expanded="openCategoryGroup === group.label" :aria-controls="'universe-group-' + index" @click="openCategoryGroup = openCategoryGroup === group.label ? null : group.label">
+        <span class="universe-group-symbol" aria-hidden="true">{{ ['◎','♫','◇','☾'][index] }}</span>
+        <span class="universe-group-label"><strong>{{ group.label }}</strong><small>{{ group.items.length }} genres</small></span>
+        <span aria-hidden="true">{{ openCategoryGroup === group.label ? '−' : '+' }}</span>
+      </button>
+      <div v-show="openCategoryGroup === group.label" :id="'universe-group-' + index" class="genres">
+        <button v-for="(category, genreIndex) in group.items" :key="category.label" type="button"
+          :class="'category-tone-' + (genreIndex % 6)" :aria-pressed="selectedCategory?.label === category.label"
+          @click="chooseCategory(category)"><span class="category-note" aria-hidden="true">♫</span><span>{{ category.label }}</span></button>
+      </div>
+    </section>
+  </div>
 </section>
 <div v-show="view === 'explorer'" class="explore-page">
 <form class="search-form" role="search" @submit.prevent="submitSearch">
@@ -780,18 +805,8 @@ onUnmounted(() => {
     </button>
   </div>
 </section>
-<section ref="categoriesSection" class="discover category-browser" aria-labelledby="category-title">
-  <h2 id="category-title">Tous les univers</h2>
-  <p class="category-intro">Choisis une famille musicale, puis un genre.</p>
-  <details v-for="(group, index) in categoryGroups" :key="group.label" :open="index === 0">
-    <summary><span class="category-heading">{{ group.label }}</span><span class="category-count">{{ group.items.length }}</span></summary>
-    <div class="genres">
-      <button v-for="(category, genreIndex) in group.items" :key="category.label" type="button"
-        :class="'category-tone-' + (genreIndex % 6)"
-        :aria-pressed="selectedCategory?.label === category.label"
-        @click="browseGenre(category)"><span class="category-note" aria-hidden="true">♫</span><span>{{ category.label }}</span></button>
-    </div>
-  </details>
+<section class="discover" aria-label="Tous les univers">
+  <button class="explore-universe-link" type="button" @click="openCategories()">Voir tous les univers <span aria-hidden="true">→</span></button>
 </section>
 <section v-if="searchLabel" ref="resultsSection" class="search-results" aria-labelledby="result-title" :aria-busy="searching">
   <h2 id="result-title">{{ searchLabel }}</h2>
@@ -1085,7 +1100,7 @@ onUnmounted(() => {
       <span aria-hidden="true">⌂</span>
       <span>Accueil</span>
     </button>
-    <button type="button" :aria-pressed="view === 'explorer'" @click="selectView('explorer')">
+    <button type="button" :aria-pressed="view === 'explorer' || view === 'univers'" @click="selectView('explorer')">
       <span class="naila-nav-icon naila-nav-explore" aria-hidden="true"></span>
       <span>Explorer</span>
     </button>
@@ -1926,4 +1941,19 @@ onUnmounted(() => {
 .naila-shell .category-browser .genres .category-tone-4 { background:#4d3e61; }
 .naila-shell .category-browser .genres .category-tone-5 { background:#53404b; }
 .naila-shell .category-browser .genres button[aria-pressed="true"] { border-color:#f6d9ba; box-shadow:inset 0 0 0 1px #f6d9ba; }
+
+.universe-page { padding-block: 0 16px; }
+.naila-shell .universe-back { background:transparent; color:var(--naila-accent); padding-inline:0; margin-bottom:5px; }
+.universe-groups { display:grid; gap:10px; }
+.universe-group { min-width:0; }
+.naila-shell .universe-group-toggle { display:flex; align-items:center; gap:12px; width:100%; min-height:72px; padding:12px; text-align:left; border:1px solid #ffffff25; }
+.universe-group-symbol { color:#f0d7ae; font-size:1.55rem; flex:none; }
+.universe-group-label { flex:1; min-width:0; display:grid; gap:4px; }
+.universe-group-label small { color:#e4d7e9; font-size:.8rem; font-weight:500; }
+.naila-shell .universe-group-0 { background:#344c49; }
+.naila-shell .universe-group-1 { background:#4d3e61; }
+.naila-shell .universe-group-2 { background:#59412e; }
+.naila-shell .universe-group-3 { background:#3d4160; }
+.universe-group .genres { padding:8px 0 2px; }
+.naila-shell .explore-universe-link { display:flex; align-items:center; justify-content:space-between; width:100%; border-color:var(--naila-line); text-align:left; }
 </style>
