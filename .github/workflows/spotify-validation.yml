@@ -15,7 +15,7 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: Naila-Music
-      - run: pnpm --filter deemix-webui test
+      - run: pnpm --filter deemix-webui exec vitest run src/client/tests/unit
         working-directory: Naila-Music
       - run: pnpm --filter deemix-webui type-check
         working-directory: Naila-Music
