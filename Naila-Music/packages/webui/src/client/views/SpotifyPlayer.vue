@@ -1029,6 +1029,19 @@ onUnmounted(() => {
  </div>
  <p>Pour rechercher tout le catalogue et utiliser le lecteur Naila, connecte ton compte Spotify.</p>
 </section>
+<section class="guest-radio" aria-labelledby="guest-radio-title">
+ <h2 id="guest-radio-title">Écouter la radio sans compte</h2>
+ <p>Radios en direct proposées par leurs éditeurs. Chaque station s’ouvre dans son lecteur officiel.</p>
+ <nav class="guest-stations" aria-label="Radios officielles">
+  <a href="https://embed.radiofrance.fr/mouv/player?id_station=6" target="_blank" rel="noopener noreferrer">Mouv’ · Rap et hip-hop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=95" target="_blank" rel="noopener noreferrer">FIP Hip-Hop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=78" target="_blank" rel="noopener noreferrer">FIP Pop</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=69" target="_blank" rel="noopener noreferrer">FIP Monde</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=70" target="_blank" rel="noopener noreferrer">FIP Nouveautés</a>
+  <a href="https://embed.radiofrance.fr/fip/player?id_station=7" target="_blank" rel="noopener noreferrer">FIP · Tous styles</a>
+ </nav>
+ <p>La lecture est assurée par les plateformes officielles ; Naila ne diffuse ni ne réhéberge leurs flux.</p>
+</section>
 <button class="connect-button" :disabled="connecting" @click="authorize()">Connecter mon compte musical</button>
 </template>
 <template v-else>
@@ -2452,6 +2465,15 @@ onUnmounted(() => {
   .naila-shell .mini-track { padding-block: 2px; }
   .mini-track img { width: 40px; height: 40px; }
 }
+
+.guest-radio { margin: 16px 0 20px; padding: 14px; border: 1px solid var(--naila-line); border-radius: 16px; }
+.guest-radio h2 { margin-top: 0; }
+.guest-radio p { color: var(--naila-muted); font-size: .85rem; line-height: 1.5; }
+.guest-stations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.guest-stations a { display: flex; align-items: center; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--naila-line); border-radius: 12px; color: var(--naila-accent); text-decoration: none; overflow-wrap: anywhere; }
+.guest-stations a:focus-visible { outline: 2px solid var(--naila-accent); outline-offset: 3px; }
+@media (max-width: 360px) { .guest-stations { grid-template-columns: minmax(0, 1fr); } }
+
 .guest-spotify { margin: 12px 0 20px; }
 .guest-spotify p { color: var(--naila-muted); font-size: .85rem; line-height: 1.5; }
 .guest-selection { margin: 12px 0; }
