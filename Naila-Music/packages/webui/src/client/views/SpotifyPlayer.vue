@@ -704,6 +704,56 @@ function normalizeQueue(items: readonly unknown[]) {
  return [...unique.values()];
 }
 
+function waitForReaderReady(instance: any) {
+ let settled = false;
+ let timeout = 0;
+ let resolveReady!: () => void;
+ let rejectReady!: (error: Error) => void;
+ const promise = new Promise<void>((resolve, reject) => {
+  resolveReady = resolve;
+  rejectReady = reject;
+ });
+ const finish = (error?: Error) => {
+  if (settled) return;
+  settled = true;
+  window.clearTimeout(timeout);
+  instance.removeListener("ready", onReady);
+  if (error) rejectReady(error);
+  else resolveReady();
+ };
+ const onReady = () => finish();
+ timeout = window.setTimeout(() => finish(new Error("Le lecteur ne s’est pas reconnecté à temps.")), 15000);
+ if (!instance.addListener("ready", onReady)) {
+  finish(new Error("Impossible d’attendre le lecteur Spotify."));
+ }
+ return { promise, cancel: () => finish(new Error("Reconnexion annulée.")) };
+}
+
+async function reconnectReader() {
+ const instance = player;
+ if (!instance || playbackPending.value) return;
+ playbackPending.value = true;
+ playerStateRevision++;
+ ready.value = false;
+ device = "";
+ status.value = "Reconnexion du lecteur…";
+ const readiness = waitForReaderReady(instance);
+ void readiness.promise.catch(() => {});
+ try {
+  instance.disconnect();
+  if (!await instance.connect()) throw Error("Connexion au lecteur impossible.");
+  await readiness.promise;
+  if (player !== instance) return;
+  status.value = "Lecteur prêt.";
+ } catch {
+  readiness.cancel();
+  if (player === instance) status.value = "Connexion au lecteur impossible. Réessaie.";
+ } finally {
+  playbackPending.value = false;
+  syncVisiblePlayer();
+ }
+}
+
 async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string; offset?: { position: number } }) {
  if (!device) throw Error("Le lecteur est indisponible.");
  await api("me/player/play?device_id=" + encodeURIComponent(device), {
