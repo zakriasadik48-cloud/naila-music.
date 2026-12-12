@@ -295,7 +295,7 @@ function openPlaylistProfile(playlist: CatalogEntry) {
 }
 function showArtistCatalog(type: "track" | "album") {
  const artist = artistProfile.value;
- if (artist) void search('artist:"' + artist.name.replaceAll('"', "") + '"', artist.name, 0, type);
+ if (artist) void search('artist:"' + artist.name.replace(/"/g, "") + '"', artist.name, 0, type);
 }
 type View = "accueil" | "explorer" | "univers" | "mix" | "recherche" | "favoris" | "lecteur";
 type MainView = Exclude<View, "lecteur">;
@@ -802,7 +802,7 @@ function playSavedPlaylist(playlist: LocalPlaylist) {
  if (playlist.tracks.length) return play(playlist.tracks[0], false, playlist.tracks, false);
 }
 
-async function renameSavedPlaylist(id: string, event: SubmitEvent) {
+async function renameSavedPlaylist(id: string, event: Event) {
  const form = event.target as HTMLFormElement;
  const name = new FormData(form).get("playlistName");
  if (typeof name === "string" && await renamePlaylist(id, name)) {
