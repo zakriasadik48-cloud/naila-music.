@@ -3,6 +3,11 @@ export interface SpotifyReaderEvents {
 	removeListener(event: "ready", callback: () => void): boolean;
 }
 
+export interface SpotifyReaderConnection extends SpotifyReaderEvents {
+	disconnect(): void;
+	connect(): Promise<boolean>;
+}
+
 export function waitForReaderReady(instance: SpotifyReaderEvents, timeoutMs = 15000) {
 	let settled = false;
 	let timeout: ReturnType<typeof setTimeout>;
@@ -35,4 +40,17 @@ export function waitForReaderReady(instance: SpotifyReaderEvents, timeoutMs = 15
 		promise,
 		cancel: () => finish(new Error("Reconnexion annulée.")),
 	};
+}
+
+export async function reconnectSpotifyReader(instance: SpotifyReaderConnection, timeoutMs = 15000) {
+	const readiness = waitForReaderReady(instance, timeoutMs);
+	void readiness.promise.catch(() => undefined);
+	try {
+		instance.disconnect();
+		if (!await instance.connect()) throw new Error("Connexion au lecteur impossible.");
+		await readiness.promise;
+	} catch (error) {
+		readiness.cancel();
+		throw error;
+	}
 }
