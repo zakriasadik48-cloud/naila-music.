@@ -1,8 +1,12 @@
-import { waitForReaderReady, type SpotifyReaderEvents } from "../../utils/spotifyReader";
+import {
+	reconnectSpotifyReader,
+	waitForReaderReady,
+	type SpotifyReaderConnection,
+} from "../../utils/spotifyReader";
 
 function createReader(addListenerResult = true) {
 	const listeners = new Map<string, () => void>();
-	const reader: SpotifyReaderEvents = {
+	const reader: SpotifyReaderConnection = {
 		addListener: vi.fn((event, callback) => {
 			listeners.set(event, callback);
 			return addListenerResult;
@@ -11,6 +15,8 @@ function createReader(addListenerResult = true) {
 			listeners.delete(event);
 			return true;
 		}),
+		disconnect: vi.fn(),
+		connect: vi.fn(async () => true),
 	};
 	return { reader, listeners };
 }
@@ -57,6 +63,27 @@ describe("Spotify reader readiness", () => {
 		readiness.cancel();
 
 		await expect(readiness.promise).rejects.toThrow("Reconnexion annulée.");
+		expect(listeners.has("ready")).toBe(false);
+	});
+
+	test("disconnects, reconnects and waits for the SDK ready event", async () => {
+		const { reader, listeners } = createReader();
+		reader.connect = vi.fn(async () => {
+			listeners.get("ready")?.();
+			return true;
+		});
+
+		await expect(reconnectSpotifyReader(reader)).resolves.toBeUndefined();
+		expect(reader.disconnect).toHaveBeenCalledOnce();
+		expect(reader.connect).toHaveBeenCalledOnce();
+		expect(listeners.has("ready")).toBe(false);
+	});
+
+	test("cleans up when the SDK refuses to reconnect", async () => {
+		const { reader, listeners } = createReader();
+		reader.connect = vi.fn(async () => false);
+
+		await expect(reconnectSpotifyReader(reader)).rejects.toThrow("Connexion au lecteur impossible.");
 		expect(listeners.has("ready")).toBe(false);
 	});
 });
