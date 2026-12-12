@@ -17,7 +17,7 @@ jobs:
         working-directory: Naila-Music
       - run: pnpm --filter deemix-webui exec vitest run src/client/tests/unit
         working-directory: Naila-Music
-      - run: pnpm --filter deemix-webui type-check
+      - run: pnpm --filter deemix-webui exec vue-tsc --noEmit -p src/client/tsconfig.json
         working-directory: Naila-Music
       - run: docker build -f Naila-Music/Dockerfile.render -t naila-spotify .
       - run: |
