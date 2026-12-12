@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { waitForReaderReady } from "@/utils/spotifyReader";
+import { reconnectSpotifyReader } from "@/utils/spotifyReader";
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
 import { normalizeTrack, useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
 import { useMusicLibrary, type LocalPlaylist, type ListeningEntry } from "@/composables/useMusicLibrary";
@@ -713,12 +713,8 @@ async function reconnectReader() {
  ready.value = false;
  device = "";
  status.value = "Reconnexion du lecteur…";
- const readiness = waitForReaderReady(instance);
- void readiness.promise.catch(() => {});
  try {
-  instance.disconnect();
-  if (!await instance.connect()) throw Error("Connexion au lecteur impossible.");
-  await readiness.promise;
+  await reconnectSpotifyReader(instance);
   if (player !== instance) return;
   status.value = "Lecteur prêt.";
  } catch {
