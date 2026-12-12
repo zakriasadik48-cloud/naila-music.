@@ -1176,7 +1176,7 @@ onUnmounted(() => {
     <span v-else class="track-art-placeholder" aria-hidden="true"></span>
     <div>
       <p class="track-title">{{ track.name }}</p>
-      <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      <p v-if="track.artists">{{ track.artists.map(artist => artist.name).join(", ") }}</p>
       <p v-if="activeType === 'album' && track.release_date">{{ track.release_date.slice(0, 4) }} · {{ track.album_type === "single" ? "Single" : track.album_type === "compilation" ? "Compilation" : "Album" }}</p>
       <p v-if="track.unavailable">Lecture indisponible dans Naila</p>
       <p v-if="recentReleases && recentDate(track)" class="release-date">Sortie : {{ recentDate(track).split("-").reverse().join("/") }}</p>
@@ -1239,7 +1239,7 @@ onUnmounted(() => {
     <header class="record-info">
       <div>
         <h3>{{ current.name }}</h3>
-        <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+        <p>{{ current.artists.map(artist => artist.name).join(", ") }}</p>
       </div>
       <button class="favorite-button" type="button" :aria-pressed="isFavorite(current)"
         :aria-label="'Favori : ' + current.name"
@@ -1476,7 +1476,7 @@ onUnmounted(() => {
   <section v-if="current && view !== 'lecteur'" class="mini-player" aria-label="Lecture en cours">
     <button class="mini-track" type="button" @click="selectView('lecteur')" :aria-label="'Ouvrir le lecteur : ' + current.name">
       <img v-if="cover" :src="cover" alt="">
-      <span class="mini-track-info"><strong>{{ current.name }}</strong><span>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</span></span>
+      <span class="mini-track-info"><strong>{{ current.name }}</strong><span>{{ current.artists.map(artist => artist.name).join(", ") }}</span></span>
     </button>
     <button class="mini-toggle" type="button" :disabled="!ready || playbackPending" :aria-label="paused ? 'Reprendre la lecture' : 'Mettre en pause'" @click="toggle">{{ paused ? "▶" : "Ⅱ" }}</button>
   </section>
