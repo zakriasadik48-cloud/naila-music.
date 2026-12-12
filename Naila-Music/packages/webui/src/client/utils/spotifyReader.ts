@@ -32,12 +32,12 @@ export function waitForReaderReady(instance: SpotifyReaderEvents, timeoutMs = 15
 		() => finish(new Error("Le lecteur ne s’est pas reconnecté à temps.")),
 		timeoutMs
 	);
-	if (!instance.addListener("ready", onReady)) {
-		finish(new Error("Impossible d’attendre le lecteur Spotify."));
-	}
+	const registered = instance.addListener("ready", onReady);
+	if (!registered) finish(new Error("Impossible d’attendre le lecteur Spotify."));
 
 	return {
 		promise,
+		registered,
 		cancel: () => finish(new Error("Reconnexion annulée.")),
 	};
 }
@@ -46,6 +46,7 @@ export async function reconnectSpotifyReader(instance: SpotifyReaderConnection, 
 	const readiness = waitForReaderReady(instance, timeoutMs);
 	void readiness.promise.catch(() => undefined);
 	try {
+		if (!readiness.registered) await readiness.promise;
 		instance.disconnect();
 		if (!await instance.connect()) throw new Error("Connexion au lecteur impossible.");
 		await readiness.promise;
