@@ -81,6 +81,7 @@ const playPausePreview = async (e: MouseEvent) => {
     navigator.mediaSession.metadata = new MediaMetadata({
      title: target.getAttribute("data-title") || "Naila Music",
      artist: target.getAttribute("data-artist") || "",
+     album: target.getAttribute("data-album") || "",
      artwork: cover ? [{ src: cover }] : [],
     });
    } catch { /* Metadata must not prevent playback. */ }
