@@ -1038,6 +1038,7 @@ onUnmounted(() => {
   <button v-if="connected" class="header-player" type="button" @click="view === 'lecteur' ? selectView(lastMainView) : selectView('lecteur')" :aria-label="view === 'lecteur' ? 'Retour à la page précédente' : 'Ouvrir le lecteur'">{{ view === "lecteur" ? "← Retour" : "♫ Lecteur" }}</button>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
+<button v-if="connected && status !== 'Lecteur prêt.' && status !== 'Reconnexion du lecteur…'" class="connect-button" type="button" :disabled="playbackPending" @click="reconnectReader()">Reconnecter le lecteur</button>
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
