@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { waitForReaderReady } from "@/utils/spotifyReader";
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
 import { normalizeTrack, useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
 import { useMusicLibrary, type LocalPlaylist, type ListeningEntry } from "@/composables/useMusicLibrary";
@@ -702,31 +703,6 @@ function normalizeQueue(items: readonly unknown[]) {
   if (track && !unique.has(track.uri)) unique.set(track.uri, track);
  }
  return [...unique.values()];
-}
-
-function waitForReaderReady(instance: any) {
- let settled = false;
- let timeout = 0;
- let resolveReady!: () => void;
- let rejectReady!: (error: Error) => void;
- const promise = new Promise<void>((resolve, reject) => {
-  resolveReady = resolve;
-  rejectReady = reject;
- });
- const finish = (error?: Error) => {
-  if (settled) return;
-  settled = true;
-  window.clearTimeout(timeout);
-  instance.removeListener("ready", onReady);
-  if (error) rejectReady(error);
-  else resolveReady();
- };
- const onReady = () => finish();
- timeout = window.setTimeout(() => finish(new Error("Le lecteur ne s’est pas reconnecté à temps.")), 15000);
- if (!instance.addListener("ready", onReady)) {
-  finish(new Error("Impossible d’attendre le lecteur Spotify."));
- }
- return { promise, cancel: () => finish(new Error("Reconnexion annulée.")) };
 }
 
 async function reconnectReader() {
