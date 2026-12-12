@@ -714,6 +714,8 @@ async function reconnectReader() {
  device = "";
  status.value = "Reconnexion du lecteur…";
  try {
+  // Preserve Safari's user activation from this explicit button press.
+  void instance.activateElement().catch(() => undefined);
   await reconnectSpotifyReader(instance);
   if (player !== instance) return;
   status.value = "Lecteur prêt.";
