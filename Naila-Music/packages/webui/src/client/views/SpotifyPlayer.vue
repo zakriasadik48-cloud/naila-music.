@@ -718,7 +718,6 @@ async function reconnectReader() {
   if (player !== instance) return;
   status.value = "Lecteur prêt.";
  } catch {
-  readiness.cancel();
   if (player === instance) status.value = "Connexion au lecteur impossible. Réessaie.";
  } finally {
   playbackPending.value = false;
