@@ -79,6 +79,15 @@ describe("Spotify reader readiness", () => {
 		expect(listeners.has("ready")).toBe(false);
 	});
 
+	test("does not disconnect when the SDK refuses the readiness listener", async () => {
+		const { reader, listeners } = createReader(false);
+
+		await expect(reconnectSpotifyReader(reader)).rejects.toThrow("Impossible d’attendre le lecteur Spotify.");
+		expect(reader.disconnect).not.toHaveBeenCalled();
+		expect(reader.connect).not.toHaveBeenCalled();
+		expect(listeners.has("ready")).toBe(false);
+	});
+
 	test("cleans up when the SDK refuses to reconnect", async () => {
 		const { reader, listeners } = createReader();
 		reader.connect = vi.fn(async () => false);
