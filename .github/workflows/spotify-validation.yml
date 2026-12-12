@@ -9,6 +9,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: Naila-Music
+      - run: pnpm --filter deemix-webui exec vitest run src/client/tests/unit
+        working-directory: Naila-Music
+      - run: pnpm --filter deemix-webui exec vue-tsc --noEmit -p src/client/tsconfig.json
+        working-directory: Naila-Music
       - run: docker build -f Naila-Music/Dockerfile.render -t naila-spotify .
       - run: |
           docker run -d --name naila -p 10000:10000 -e NAILA_HTTP_USER=test -e NAILA_HTTP_PASSWORD=test-only naila-spotify

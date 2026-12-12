@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { reconnectSpotifyReader } from "@/utils/spotifyReader";
 import { computed, nextTick, ref, onMounted, onUnmounted } from "vue";
 import { normalizeTrack, useFavoriteTracks, type FavoriteTrack } from "@/composables/useFavoriteTracks";
 import { useMusicLibrary, type LocalPlaylist, type ListeningEntry } from "@/composables/useMusicLibrary";
@@ -294,7 +295,7 @@ function openPlaylistProfile(playlist: CatalogEntry) {
 }
 function showArtistCatalog(type: "track" | "album") {
  const artist = artistProfile.value;
- if (artist) void search('artist:"' + artist.name.replaceAll('"', "") + '"', artist.name, 0, type);
+ if (artist) void search('artist:"' + artist.name.replace(/"/g, "") + '"', artist.name, 0, type);
 }
 type View = "accueil" | "explorer" | "univers" | "mix" | "recherche" | "favoris" | "lecteur";
 type MainView = Exclude<View, "lecteur">;
@@ -588,6 +589,7 @@ function initializePlayer() {
   ready.value = false;
   device = "";
   cancelPositionPreview();
+  if (!playbackPending.value) status.value = "Lecteur indisponible. Reconnecte-le.";
  });
  player.addListener("player_state_changed", applyPlayerState);
  progressTimer ??= window.setInterval(tickPosition, 250);
@@ -704,6 +706,28 @@ function normalizeQueue(items: readonly unknown[]) {
  return [...unique.values()];
 }
 
+async function reconnectReader() {
+ const instance = player;
+ if (!instance || playbackPending.value) return;
+ playbackPending.value = true;
+ playerStateRevision++;
+ ready.value = false;
+ device = "";
+ status.value = "Reconnexion du lecteur…";
+ try {
+  // Preserve Safari's user activation from this explicit button press.
+  void instance.activateElement().catch(() => undefined);
+  await reconnectSpotifyReader(instance);
+  if (player !== instance) return;
+  status.value = "Lecteur prêt.";
+ } catch {
+  if (player === instance) status.value = "Connexion au lecteur impossible. Réessaie.";
+ } finally {
+  playbackPending.value = false;
+  syncVisiblePlayer();
+ }
+}
+
 async function startPlayback(selection: { uris: string[]; position_ms?: number } | { context_uri: string; offset?: { position: number } }) {
  if (!device) throw Error("Le lecteur est indisponible.");
  await api("me/player/play?device_id=" + encodeURIComponent(device), {
@@ -781,7 +805,7 @@ function playSavedPlaylist(playlist: LocalPlaylist) {
  if (playlist.tracks.length) return play(playlist.tracks[0], false, playlist.tracks, false);
 }
 
-async function renameSavedPlaylist(id: string, event: SubmitEvent) {
+async function renameSavedPlaylist(id: string, event: Event) {
  const form = event.target as HTMLFormElement;
  const name = new FormData(form).get("playlistName");
  if (typeof name === "string" && await renamePlaylist(id, name)) {
@@ -988,6 +1012,7 @@ onUnmounted(() => {
   <button v-if="connected" class="header-player" type="button" @click="view === 'lecteur' ? selectView(lastMainView) : selectView('lecteur')" :aria-label="view === 'lecteur' ? 'Retour à la page précédente' : 'Ouvrir le lecteur'">{{ view === "lecteur" ? "← Retour" : "♫ Lecteur" }}</button>
 </header>
 <p v-if="!connected || !ready || status !== 'Lecteur prêt.'" class="player-status" role="status">{{ status }}</p>
+<button v-if="connected && player && !ready && !playbackPending && status !== 'Préparation du lecteur…'" class="connect-button" type="button" @click="reconnectReader()">Reconnecter le lecteur</button>
 <p v-if="favoriteStatus" class="player-status" role="status">{{ favoriteStatus }}</p>
 <p v-if="queueStatus" class="player-status" role="status">{{ queueStatus }}</p>
 <p v-if="libraryStatus" class="player-status" role="status">{{ libraryStatus }}</p>
@@ -1154,7 +1179,7 @@ onUnmounted(() => {
     <span v-else class="track-art-placeholder" aria-hidden="true"></span>
     <div>
       <p class="track-title">{{ track.name }}</p>
-      <p v-if="track.artists">{{ track.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+      <p v-if="track.artists">{{ track.artists.map(artist => artist.name).join(", ") }}</p>
       <p v-if="activeType === 'album' && track.release_date">{{ track.release_date.slice(0, 4) }} · {{ track.album_type === "single" ? "Single" : track.album_type === "compilation" ? "Compilation" : "Album" }}</p>
       <p v-if="track.unavailable">Lecture indisponible dans Naila</p>
       <p v-if="recentReleases && recentDate(track)" class="release-date">Sortie : {{ recentDate(track).split("-").reverse().join("/") }}</p>
@@ -1217,7 +1242,7 @@ onUnmounted(() => {
     <header class="record-info">
       <div>
         <h3>{{ current.name }}</h3>
-        <p>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</p>
+        <p>{{ current.artists.map(artist => artist.name).join(", ") }}</p>
       </div>
       <button class="favorite-button" type="button" :aria-pressed="isFavorite(current)"
         :aria-label="'Favori : ' + current.name"
@@ -1454,7 +1479,7 @@ onUnmounted(() => {
   <section v-if="current && view !== 'lecteur'" class="mini-player" aria-label="Lecture en cours">
     <button class="mini-track" type="button" @click="selectView('lecteur')" :aria-label="'Ouvrir le lecteur : ' + current.name">
       <img v-if="cover" :src="cover" alt="">
-      <span class="mini-track-info"><strong>{{ current.name }}</strong><span>{{ current.artists.map((artist: { name: string }) => artist.name).join(", ") }}</span></span>
+      <span class="mini-track-info"><strong>{{ current.name }}</strong><span>{{ current.artists.map(artist => artist.name).join(", ") }}</span></span>
     </button>
     <button class="mini-toggle" type="button" :disabled="!ready || playbackPending" :aria-label="paused ? 'Reprendre la lecture' : 'Mettre en pause'" @click="toggle">{{ paused ? "▶" : "Ⅱ" }}</button>
   </section>
